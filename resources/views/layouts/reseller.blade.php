@@ -1,0 +1,73 @@
+@php
+    $ispName = config('isp.name');
+    $me = request()->attributes->get('reseller');
+    $nav = [
+        ['reseller.dashboard', 'reseller.dashboard', 'Dashboard', 'home'],
+        ['reseller.clients', 'reseller.clients*', 'My clients', 'users'],
+        ['reseller.fund', 'reseller.fund*', 'Add fund', 'credit-card'],
+        ['reseller.ledger', 'reseller.ledger', 'Balance history', 'wallet'],
+    ];
+@endphp
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>@yield('title', 'Reseller') - {{ $ispName }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('logo.svg') }}">
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body>
+<div class="page">
+    <div class="page-wrapper">
+        <header class="navbar navbar-expand-md d-print-none topbar" data-bs-theme="dark">
+            <div class="container-xl">
+                <a href="{{ route('reseller.dashboard') }}" class="d-flex align-items-center gap-2 text-decoration-none me-4">
+                    <img src="{{ asset('logo.svg') }}" width="36" height="36" alt="">
+                    <span class="lh-1 text-white">
+                        <span class="d-block fs-3 fw-bold">{{ config('isp.line1') }}</span>
+                        <span class="d-block small" style="opacity:.8">Reseller panel</span>
+                    </span>
+                </a>
+                @if ($me)
+                    <ul class="navbar-nav flex-row gap-3">
+                        @foreach ($nav as $n)
+                            <li class="nav-item {{ request()->routeIs($n[1]) ? 'active' : '' }}">
+                                <a class="nav-link" href="{{ route($n[0]) }}"><x-icon :name="$n[3]" /> <span class="ms-1 d-none d-sm-inline">{{ $n[2] }}</span></a>
+                            </li>
+                        @endforeach
+                    </ul>
+                    <div class="ms-auto d-flex align-items-center gap-3">
+                        <span class="badge {{ $me->balance >= 0 ? 'bg-green' : 'bg-red' }} text-white fs-4 px-3">৳ {{ number_format($me->balance, 2) }}</span>
+                        <span class="text-white d-none d-md-inline">{{ $me->name }}</span>
+                        <form method="POST" action="{{ route('reseller.logout') }}">
+                            @csrf
+                            <button class="btn btn-outline-light btn-sm">Logout</button>
+                        </form>
+                    </div>
+                @endif
+            </div>
+        </header>
+        <div class="page-header d-print-none">
+            <div class="container-xl">
+                <div class="row g-2 align-items-center">
+                    <div class="col"><h2 class="page-title">@yield('title', 'Dashboard')</h2></div>
+                    <div class="col-auto ms-auto"><div class="btn-list">@yield('actions')</div></div>
+                </div>
+            </div>
+        </div>
+        <div class="page-body">
+            <div class="container-xl">
+                @if (session('success'))
+                    <div class="alert alert-success" role="alert">{{ session('success') }}</div>
+                @endif
+                @if (session('error'))
+                    <div class="alert alert-danger" role="alert">{{ session('error') }}</div>
+                @endif
+                @yield('content')
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

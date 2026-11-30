@@ -11,7 +11,7 @@ class Ledger
     public const EPOCH = '2000-01-01';
 
     /** Ei account gulo sub-ledger theke auto hoy, tai manual journal e dewa jay na */
-    public const DERIVED = ['1001', '1002', '1003', '1004', '1005', '1006', '1200', '2001', '2100', '2200'];
+    public const DERIVED = ['1001', '1002', '1003', '1004', '1005', '1006', '1110', '1200', '2001', '2100', '2200'];
 
     private const METHOD_NAMES = [
         'cash' => 'Cash in hand', 'bkash' => 'bKash balance', 'nagad' => 'Nagad balance',
@@ -32,6 +32,7 @@ class Ledger
             $a['100' . ($i + 1)] = [self::METHOD_NAMES[$m], 'asset'];
         }
         $a += [
+            '1110' => ['Reseller fund receivable', 'asset'],
             '1200' => ['Inventory (stock)', 'asset'],
             '2001' => ['Reseller wallet (net)', 'liability'],
             '2100' => ['Bandwidth provider payable', 'liability'],
@@ -45,6 +46,7 @@ class Ledger
             '4006' => ['Other income', 'revenue'],
             '5100' => ['Bandwidth purchase', 'expense'],
             '5200' => ['Cost of goods sold / stock used', 'expense'],
+            '5300' => ['Reseller fund discount', 'expense'],
             '5900' => ['Reseller wallet adjustments', 'expense'],
             '6999' => ['Uncategorized expense', 'expense'],
         ];
@@ -102,6 +104,10 @@ class Ledger
             $t = (float) $r->t;
             if ($r->method === 'daily' && $r->type === 'debit') {
                 $add($r->d, '2001', '4002', $t, 'Reseller billing', 'Daily charge (' . $r->n . ')');
+            } elseif ($r->method === 'fund') {
+                $r->type === 'credit'
+                    ? $add($r->d, '1110', '2001', $t, 'Reseller fund (given)', 'Fund invoice (' . $r->n . ')')
+                    : $add($r->d, '2001', '1110', $t, 'Reseller fund reversal', 'Fund invoice delete');
             } elseif ($r->method === 'adjustment') {
                 $r->type === 'credit'
                     ? $add($r->d, '5900', '2001', $t, 'Reseller adjustment', 'Wallet credit adjustment')
@@ -111,6 +117,18 @@ class Ledger
             } else {
                 $add($r->d, '2001', $mc($r->method), $t, 'Reseller refund', ucfirst($r->method) . ' (' . $r->n . ')');
             }
+        }
+
+        // Reseller fund payment ar discount
+        $rows = $between(DB::table('reseller_fund_payments as x')->join('reseller_fund_invoices as i', 'i.id', '=', 'x.invoice_id')->join('resellers as r', 'r.id', '=', 'i.reseller_id')->where('x.type', 'payment'), 'x.paid_date')
+            ->get(['x.paid_date as d', 'x.amount', 'x.method', 'x.reference', 'i.invoice_no', 'r.name']);
+        foreach ($rows as $r) {
+            $add($r->d, $mc($r->method), '1110', (float) $r->amount, 'Reseller fund payment', $r->name . ' · ' . $r->invoice_no, $r->reference);
+        }
+        $rows = $between(DB::table('reseller_fund_invoices as i')->join('resellers as r', 'r.id', '=', 'i.reseller_id')->where('i.discount', '>', 0), 'i.funding_date')
+            ->get(['i.funding_date as d', 'i.discount', 'i.invoice_no', 'r.name']);
+        foreach ($rows as $r) {
+            $add($r->d, '5300', '1110', (float) $r->discount, 'Reseller fund discount', $r->name, $r->invoice_no);
         }
 
         // Income

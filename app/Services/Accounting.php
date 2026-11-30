@@ -33,12 +33,13 @@ class Accounting
     public static function in(?string $method, ?string $from = null, ?string $to = null): float
     {
         $p = DB::table('payments')->where('status', 'completed');
-        $r = DB::table('reseller_transactions')->where('type', 'credit')->whereNotIn('method', ['adjustment', 'daily']);
+        $r = DB::table('reseller_transactions')->where('type', 'credit')->whereNotIn('method', ['adjustment', 'daily', 'fund']);
         $i = DB::table('incomes');
         $b = DB::table('bandwidth_receipts');
+        $fp = DB::table('reseller_fund_payments')->where('type', 'payment');
 
         if ($method) {
-            foreach ([$p, $r, $i, $b] as $q) {
+            foreach ([$p, $r, $i, $b, $fp] as $q) {
                 $q->where('method', $method);
             }
         }
@@ -47,8 +48,9 @@ class Accounting
         self::range($r, 'created_at', $from, $to, true);
         self::range($i, 'income_date', $from, $to, false);
         self::range($b, 'received_date', $from, $to, false);
+        self::range($fp, 'paid_date', $from, $to, false);
 
-        return (float) $p->sum('amount') + (float) $r->sum('amount') + (float) $i->sum('amount') + (float) $b->sum('amount');
+        return (float) $p->sum('amount') + (float) $r->sum('amount') + (float) $i->sum('amount') + (float) $b->sum('amount') + (float) $fp->sum('amount');
     }
 
     /** Je taka jay: expense + bandwidth payment + purchase payment + reseller refund */
@@ -57,7 +59,7 @@ class Accounting
         $e = DB::table('expenses');
         $bp = DB::table('bandwidth_payments');
         $pp = DB::table('purchase_payments');
-        $rf = DB::table('reseller_transactions')->where('type', 'debit')->whereNotIn('method', ['adjustment', 'daily']);
+        $rf = DB::table('reseller_transactions')->where('type', 'debit')->whereNotIn('method', ['adjustment', 'daily', 'fund']);
 
         if ($method) {
             foreach ([$e, $bp, $pp, $rf] as $q) {
@@ -97,7 +99,7 @@ class Accounting
 
         $res = DB::table('reseller_transactions as t')
             ->join('resellers as r', 'r.id', '=', 't.reseller_id')
-            ->whereNotIn('t.method', ['adjustment', 'daily'])
+            ->whereNotIn('t.method', ['adjustment', 'daily', 'fund'])
             ->whereDate('t.created_at', '>=', $from)->whereDate('t.created_at', '<=', $to)
             ->when($method, fn ($q) => $q->where('t.method', $method))
             ->select('t.created_at as at', 't.amount', 't.method', 't.reference as ref', 't.type', 'r.name as who')->get();
@@ -153,6 +155,15 @@ class Accounting
                 'method' => $x->method, 'ref' => $x->ref, 'in' => 0.0, 'out' => (float) $x->amount];
         }
 
+        $fpay = DB::table('reseller_fund_payments as x')->join('reseller_fund_invoices as i', 'i.id', '=', 'x.invoice_id')->join('resellers as r', 'r.id', '=', 'i.reseller_id')
+            ->where('x.type', 'payment')->where('x.paid_date', '>=', $from)->where('x.paid_date', '<=', $to)
+            ->when($method, fn ($q) => $q->where('x.method', $method))
+            ->select('x.paid_date as at', 'x.amount', 'x.method', 'x.reference as ref', 'r.name as who', 'i.invoice_no')->get();
+        foreach ($fpay as $x) {
+            $rows[] = ['at' => $dated($x->at, 23, 10), 'src' => 'Reseller fund payment', 'desc' => trim($x->who . ' · ' . $x->invoice_no, ' ·'),
+                'method' => $x->method, 'ref' => $x->ref, 'in' => (float) $x->amount, 'out' => 0.0];
+        }
+
         usort($rows, fn ($a, $b) => ($a['at']->timestamp <=> $b['at']->timestamp) ?: strcmp($a['src'], $b['src']));
 
         return $rows;
@@ -189,6 +200,11 @@ class Accounting
         $cogs = Inventory::cogs($from, $to);
         if ($cogs > 0) {
             $expenses['Cost of goods sold / stock used'] = ($expenses['Cost of goods sold / stock used'] ?? 0) + $cogs;
+        }
+
+        $fd = (float) DB::table('reseller_fund_invoices')->whereBetween('funding_date', [$from, $to])->sum('discount');
+        if ($fd > 0) {
+            $expenses['Reseller fund discount'] = ($expenses['Reseller fund discount'] ?? 0) + $fd;
         }
 
         $adj = DB::table('reseller_transactions')->where('method', 'adjustment')

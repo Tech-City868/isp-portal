@@ -94,6 +94,9 @@ class NagadController extends Controller
     public function payReseller(Request $request)
     {
         $reseller = $request->attributes->get('reseller');
+        if ($reseller->online_fund_blocked) {
+            return back()->with('error', 'Tomar online fund recharge bondho kora ache. Admin er sathe jogajog koro.');
+        }
         if (! Gateways::available('nagad', 'reseller')) {
             return back()->with('error', 'Nagad payment ekhon bondho ache.');
         }

@@ -51,7 +51,8 @@ class DashboardFinance
             $popFund = (float) $credits()->whereRaw("COALESCE(created_by, '') != 'bKash (online)'")->sum('amount');
             $popBill = (float) DB::table('reseller_charges')
                 ->whereMonth('charge_date', now()->month)->whereYear('charge_date', now()->year)->sum('amount');
-            $receivable = abs((float) DB::table('resellers')->where('balance', '<', 0)->sum('balance'));
+            $receivable = abs((float) DB::table('resellers')->where('balance', '<', 0)->sum('balance'))
+                + (\Illuminate\Support\Facades\Schema::hasTable('reseller_fund_invoices') ? (float) DB::table('reseller_fund_invoices')->selectRaw('COALESCE(SUM(fund_amount - discount - paid_amount), 0) as d')->value('d') : 0.0);
 
             $cash = \App\Services\Accounting::balanceAt('cash', null);
 

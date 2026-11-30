@@ -77,6 +77,20 @@ Route::middleware('auth')->prefix('admin')->group(function () {
     Route::post('mikrotik/servers/{id}/poll', [\App\Http\Controllers\MikrotikServerController::class, 'poll'])->whereNumber('id')->name('mikrotik.servers.poll');
     Route::get('mikrotik/profiles', [\App\Http\Controllers\MikrotikProfileController::class, 'index'])->name('mikrotik.profiles');
     Route::post('mikrotik/profiles', [\App\Http\Controllers\MikrotikProfileController::class, 'save'])->name('mikrotik.profiles.save');
+    Route::post('reseller-fund/restrict-bulk', [\App\Http\Controllers\FundInvoiceController::class, 'restrictBulk'])->name('fund-invoices.restrict-bulk');
+    Route::post('reseller-fund/restrict/{reseller}', [\App\Http\Controllers\FundInvoiceController::class, 'restrict'])->whereNumber('reseller')->name('fund-invoices.restrict');
+    Route::get('reseller-fund', [\App\Http\Controllers\FundInvoiceController::class, 'index'])->name('fund-invoices.index');
+    Route::post('reseller-fund', [\App\Http\Controllers\FundInvoiceController::class, 'store'])->name('fund-invoices.store');
+    Route::get('reseller-fund/{id}', [\App\Http\Controllers\FundInvoiceController::class, 'show'])->whereNumber('id')->name('fund-invoices.show');
+    Route::post('reseller-fund/{id}/pay', [\App\Http\Controllers\FundInvoiceController::class, 'pay'])->whereNumber('id')->name('fund-invoices.pay');
+    Route::post('reseller-fund/{id}/refund', [\App\Http\Controllers\FundInvoiceController::class, 'refund'])->whereNumber('id')->name('fund-invoices.refund');
+    Route::delete('reseller-fund/{id}', [\App\Http\Controllers\FundInvoiceController::class, 'destroy'])->whereNumber('id')->name('fund-invoices.destroy');
+    Route::get('reseller-tariffs', [\App\Http\Controllers\ResellerTariffMatrixController::class, 'index'])->name('reseller-tariffs.index');
+    Route::post('reseller-tariffs', [\App\Http\Controllers\ResellerTariffMatrixController::class, 'save'])->name('reseller-tariffs.save');
+    Route::get('pgw/client-payments', [\App\Http\Controllers\PgwController::class, 'clientPayments'])->name('pgw.client-payments');
+    Route::get('pgw/reseller-payments', [\App\Http\Controllers\PgwController::class, 'resellerPayments'])->name('pgw.reseller-payments');
+    Route::get('pgw/settlement', [\App\Http\Controllers\PgwController::class, 'settlement'])->name('pgw.settlement');
+    Route::post('pgw/settlement', [\App\Http\Controllers\PgwController::class, 'settle'])->name('pgw.settle');
 
     Route::get('client-requests', [\App\Http\Controllers\ClientRequestController::class, 'index'])->name('client-requests.index');
     Route::post('client-requests', [\App\Http\Controllers\ClientRequestController::class, 'store'])->name('client-requests.store');

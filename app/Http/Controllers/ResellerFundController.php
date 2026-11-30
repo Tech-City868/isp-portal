@@ -34,6 +34,9 @@ class ResellerFundController extends Controller
     public function payBkash(Request $request)
     {
         $reseller = $this->me($request);
+        if ($reseller->online_fund_blocked) {
+            return back()->with('error', 'Tomar online fund recharge bondho kora ache. Admin er sathe jogajog koro.');
+        }
         if (! \App\Services\Gateways::available('bkash', 'reseller')) {
             return back()->with('error', 'bKash payment ekhon bondho ache.');
         }

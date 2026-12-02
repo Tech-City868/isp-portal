@@ -23,7 +23,16 @@
                             <option value="{{ $s }}" @selected(old('status', $reseller->status) === $s)>{{ ucfirst($s) }}</option>
                         @endforeach
                     </select></div>
-                <div class="col-12"><label class="form-label">Address</label>
+                <div class="col-md-6"><label class="form-label">Server / Router</label>
+                    <select name="router_id" class="form-select">
+                        <option value="">Default / Any router</option>
+                        @foreach ($routers ?? [] as $rt)
+                            <option value="{{ $rt->id }}" @selected((string) old('router_id', $reseller->router_id) === (string) $rt->id)>
+                                {{ $rt->name ?? ('Router #' . $rt->id) }}{{ !empty($rt->ip) ? ' (' . $rt->ip . ')' : '' }}
+                            </option>
+                        @endforeach
+                    </select></div>
+                <div class="col-md-6"><label class="form-label">Address</label>
                     <input name="address" value="{{ old('address', $reseller->address) }}" class="form-control"></div>
                 <div class="col-12">
                     <label class="form-check">

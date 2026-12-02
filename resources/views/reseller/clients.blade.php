@@ -1,9 +1,33 @@
 @extends('layouts.reseller')
 @section('title', 'My clients')
 @section('actions')
+    <a href="{{ route('reseller.clients.export', request()->query()) }}" class="btn btn-outline-secondary">Export CSV</a>
     <a href="{{ route('reseller.clients.create') }}" class="btn btn-primary"><x-icon name="plus" /> Add client</a>
 @endsection
 @section('content')
+<div class="card mb-3">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <h3 class="card-title mb-0">Bulk client import (CSV)</h3>
+        <a href="{{ route('reseller.clients.import-sample') }}" class="btn btn-sm btn-outline-primary">Download Sample CSV</a>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{{ route('reseller.clients.import') }}" enctype="multipart/form-data" class="row g-2 align-items-center">
+            @csrf
+            <div class="col-md-6">
+                <input type="file" name="csv_file" accept=".csv,.txt" class="form-control" required>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-success">Import Clients</button>
+            </div>
+            <div class="col-12">
+                <div class="text-secondary small">
+                    Columns: <code>name, phone, pppoe_username, pppoe_password, package_id, expiry_date, address</code>. Package অবশ্যই আপনার Tariff-এ থাকতে হবে এবং ব্যালেন্সে প্রথম দিনের চার্জ থাকতে হবে।
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="card">
     <div class="card-body border-bottom py-3">
         <form method="GET" class="row g-2">

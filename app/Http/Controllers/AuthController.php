@@ -20,6 +20,14 @@ class AuthController extends Controller
         ]);
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
+            $user = Auth::user();
+            if (isset($user->is_active) && ! $user->is_active) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+                return back()->withErrors(['email' => 'Ei account inactive kora ache. Admin er sathe jogajog korun.'])->onlyInput('email');
+            }
+
             $request->session()->regenerate();
             return redirect()->intended('/admin');
         }

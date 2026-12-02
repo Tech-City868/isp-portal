@@ -1,5 +1,8 @@
 @extends('layouts.reseller')
 @section('title', 'Balance history')
+@section('actions')
+    <a href="{{ route('reseller.ledger.export') }}" class="btn btn-outline-primary">Download Billing CSV</a>
+@endsection
 @section('content')
 <div class="card">
     <div class="table-responsive">

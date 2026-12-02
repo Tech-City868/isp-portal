@@ -9,9 +9,11 @@ use App\Models\ResellerNotice;
 use App\Services\ResellerBilling;
 use App\Services\Usage;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -37,6 +39,18 @@ class ResellerPortalController extends Controller
     private function rates(Reseller $reseller)
     {
         return DB::table('reseller_tariffs')->where('reseller_id', $reseller->id)->pluck('monthly_rate', 'package_id');
+    }
+
+    private function resolveResellerRouter(Reseller $reseller): ?string
+    {
+        if (! $reseller->router_id || ! Schema::hasTable('mikrotik_servers')) {
+            return null;
+        }
+        $row = DB::table('mikrotik_servers')->where('id', $reseller->router_id)->first();
+        if (! $row) {
+            return null;
+        }
+        return (string) ($row->name ?? $row->ip ?? '');
     }
 
     public function showLogin(Request $request)
@@ -79,7 +93,7 @@ class ResellerPortalController extends Controller
 
     public function logout(Request $request)
     {
-        $request->session()->forget('reseller_id');
+        $request->session()->forget(['reseller_id', 'impersonating_reseller']);
         $request->session()->regenerateToken();
         return redirect()->route('reseller.login');
     }
@@ -125,6 +139,30 @@ class ResellerPortalController extends Controller
         return view('reseller.ledger', compact('reseller', 'txns'));
     }
 
+    public function exportLedger(Request $request)
+    {
+        $reseller = $this->me($request);
+        $txns = $reseller->transactions()->orderByDesc('id')->get();
+        $filename = 'reseller-billing-history-' . $reseller->id . '-' . now()->format('Ymd-His') . '.csv';
+
+        return response()->streamDownload(function () use ($txns) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Date', 'Type', 'Method', 'Reference', 'Note', 'Amount', 'Balance After']);
+            foreach ($txns as $t) {
+                fputcsv($out, [
+                    optional($t->created_at)->format('Y-m-d H:i:s'),
+                    $t->type,
+                    $t->method === 'daily' ? 'Daily charge' : $t->method,
+                    $t->reference ?: '',
+                    $t->note ?: '',
+                    number_format((float) $t->amount, 2, '.', ''),
+                    number_format((float) $t->balance_after, 2, '.', ''),
+                ]);
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
     public function clients(Request $request)
     {
         $reseller = $this->me($request);
@@ -141,6 +179,181 @@ class ResellerPortalController extends Controller
         $rates = $this->rates($reseller);
 
         return view('reseller.clients', compact('reseller', 'clients', 'q', 'status', 'rates'));
+    }
+
+    public function exportClients(Request $request)
+    {
+        $reseller = $this->me($request);
+        $q = trim((string) $request->query('q', ''));
+        $status = $request->query('status');
+
+        $clients = Customer::with('package')->where('reseller_id', $reseller->id)
+            ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w
+                ->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")->orWhere('pppoe_username', 'like', "%{$q}%")))
+            ->when($status, fn ($x) => $x->where('status', $status))
+            ->when($request->query('expired'), fn ($x) => $x->where('status', 'active')->whereNotNull('expiry_date')->where('expiry_date', '<', now()->toDateString()))
+            ->orderBy('id')->get();
+
+        $rates = $this->rates($reseller);
+        $daysInMonth = max(1, now()->daysInMonth);
+        $filename = 'reseller-clients-' . $reseller->id . '-' . now()->format('Ymd-His') . '.csv';
+
+        return response()->streamDownload(function () use ($clients, $rates, $daysInMonth) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Code', 'Name', 'Phone', 'PPPoE Username', 'Package', 'Router', 'Daily Rate', 'Expiry Date', 'Status', 'Address']);
+            foreach ($clients as $c) {
+                $rate = $rates[$c->package_id] ?? null;
+                fputcsv($out, [
+                    $c->customer_code,
+                    $c->name,
+                    $c->phone,
+                    $c->pppoe_username,
+                    $c->package->name ?? '',
+                    $c->router ?: '',
+                    $rate !== null ? number_format(((float) $rate) / $daysInMonth, 2, '.', '') : '',
+                    optional($c->expiry_date)->format('Y-m-d') ?: '',
+                    $c->status === 'disconnected' ? 'left' : $c->status,
+                    $c->address ?: '',
+                ]);
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function importSample()
+    {
+        $filename = 'reseller-client-import-sample.csv';
+        return response()->streamDownload(function () {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['name', 'phone', 'pppoe_username', 'pppoe_password', 'package_id', 'expiry_date', 'address']);
+            fputcsv($out, ['Rahim Uddin', '01700000000', 'rahim.pppoe', '123456', '1', now()->addDays(30)->format('Y-m-d'), 'Jamalpur Sadar']);
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function importClients(Request $request)
+    {
+        $reseller = $this->me($request);
+        $request->validate([
+            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+        ]);
+
+        $path = $request->file('csv_file')->getRealPath();
+        $handle = fopen($path, 'r');
+        if (! $handle) {
+            return back()->with('error', 'CSV file open kora jayni.');
+        }
+
+        $rates = $this->rates($reseller);
+        $routerName = $this->resolveResellerRouter($reseller);
+        $nextCodeNum = (int) (Customer::max('id') ?? 0);
+        $imported = 0;
+        $skipped = [];
+        $rowNum = 0;
+        $headerMap = null;
+
+        while (($row = fgetcsv($handle)) !== false) {
+            $rowNum++;
+            if (empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
+                continue;
+            }
+
+            if ($rowNum === 1) {
+                $normalized = array_map(fn ($h) => strtolower(trim((string) $h)), $row);
+                if (in_array('pppoe_username', $normalized, true) || in_array('name', $normalized, true)) {
+                    $headerMap = array_flip($normalized);
+                    continue;
+                }
+            }
+
+            $getCol = function (string $key, int $fallbackIndex) use ($row, $headerMap): string {
+                if ($headerMap !== null && array_key_exists($key, $headerMap)) {
+                    return trim((string) ($row[$headerMap[$key]] ?? ''));
+                }
+                return trim((string) ($row[$fallbackIndex] ?? ''));
+            };
+
+            $name = $getCol('name', 0);
+            $phone = $getCol('phone', 1);
+            $pppoeUser = $getCol('pppoe_username', 2);
+            $pppoePass = $getCol('pppoe_password', 3);
+            $pkgRaw = $getCol('package_id', 4);
+            $expiryRaw = $getCol('expiry_date', 5);
+            $address = $getCol('address', 6);
+
+            if ($name === '' || $phone === '' || $pppoeUser === '' || $pppoePass === '' || $pkgRaw === '') {
+                $skipped[] = "Row {$rowNum}: Required field missing.";
+                continue;
+            }
+            if (! preg_match('/^[A-Za-z0-9._-]+$/', $pppoeUser)) {
+                $skipped[] = "Row {$rowNum} ({$pppoeUser}): Invalid PPPoE username.";
+                continue;
+            }
+            if (Customer::where('pppoe_username', $pppoeUser)->exists()) {
+                $skipped[] = "Row {$rowNum} ({$pppoeUser}): PPPoE username already exists.";
+                continue;
+            }
+
+            $packageId = is_numeric($pkgRaw)
+                ? (int) $pkgRaw
+                : (int) (Package::whereRaw('LOWER(name) = ?', [strtolower($pkgRaw)])->value('id') ?? 0);
+
+            if (! $packageId || ! isset($rates[$packageId])) {
+                $skipped[] = "Row {$rowNum} ({$pppoeUser}): Package not in reseller tariff.";
+                continue;
+            }
+
+            $firstCharge = ResellerBilling::daily((float) $rates[$packageId], now());
+            $currentBalance = (float) Reseller::where('id', $reseller->id)->value('balance');
+            if ($currentBalance < $firstCharge) {
+                $skipped[] = "Row {$rowNum} ({$pppoeUser}): Insufficient reseller balance.";
+                continue;
+            }
+
+            $expiryDate = null;
+            if ($expiryRaw !== '') {
+                try {
+                    $parsedExpiry = Carbon::parse($expiryRaw);
+                    if ($parsedExpiry->lt(today())) {
+                        $skipped[] = "Row {$rowNum} ({$pppoeUser}): Expiry date in the past.";
+                        continue;
+                    }
+                    $expiryDate = $parsedExpiry->toDateString();
+                } catch (\Throwable $e) {
+                    $skipped[] = "Row {$rowNum} ({$pppoeUser}): Invalid expiry date.";
+                    continue;
+                }
+            }
+
+            $nextCodeNum++;
+            $payload = [
+                'customer_code' => 'C' . str_pad((string) $nextCodeNum, 5, '0', STR_PAD_LEFT),
+                'name' => $name,
+                'phone' => $phone,
+                'address' => $address !== '' ? $address : null,
+                'expiry_date' => $expiryDate,
+                'pppoe_username' => $pppoeUser,
+                'pppoe_password' => $pppoePass,
+                'package_id' => $packageId,
+                'reseller_id' => $reseller->id,
+                'status' => 'active',
+                'connection_date' => now()->toDateString(),
+            ];
+            if ($routerName !== null && $routerName !== '') {
+                $payload['router'] = $routerName;
+            }
+
+            Customer::create($payload);
+            $imported++;
+        }
+        fclose($handle);
+
+        $msg = "{$imported} ta client import hoyeche.";
+        if (! empty($skipped)) {
+            $msg .= ' Skipped (' . count($skipped) . '): ' . implode(' | ', array_slice($skipped, 0, 5));
+        }
+
+        return back()->with($imported > 0 ? 'success' : 'error', $msg);
     }
 
     private function rules(?Customer $client = null): array
@@ -172,7 +385,7 @@ class ResellerPortalController extends Controller
     {
         $reseller = $this->me($request);
         $data = $request->validate($this->rules());
-        if (! empty($data['expiry_date']) && \Illuminate\Support\Carbon::parse($data['expiry_date'])->lt(today())) {
+        if (! empty($data['expiry_date']) && Carbon::parse($data['expiry_date'])->lt(today())) {
             return back()->withErrors(['expiry_date' => 'Expiry date ajker age hote pare na.'])->withInput();
         }
 
@@ -189,6 +402,12 @@ class ResellerPortalController extends Controller
         $data['status'] = 'active';
         $data['connection_date'] = now()->toDateString();
         $data['customer_code'] = 'C' . str_pad((string) ((Customer::max('id') ?? 0) + 1), 5, '0', STR_PAD_LEFT);
+
+        $routerName = $this->resolveResellerRouter($reseller);
+        if ($routerName !== null && $routerName !== '') {
+            $data['router'] = $routerName;
+        }
+
         Customer::create($data);
 
         return redirect()->route('reseller.clients')->with('success', 'Client add hoyeche. Aj theke daily charge shuru.');
@@ -218,7 +437,7 @@ class ResellerPortalController extends Controller
 
         $data = $request->validate($this->rules($client));
         if ($client->status === 'active' && ! empty($data['expiry_date'])
-            && \Illuminate\Support\Carbon::parse($data['expiry_date'])->lt(today())) {
+            && Carbon::parse($data['expiry_date'])->lt(today())) {
             return back()->withErrors(['expiry_date' => 'Expiry date ager hole client suspend hoye jabe. Notun date dao.'])->withInput();
         }
         if (ResellerBilling::rate($reseller->id, (int) $data['package_id']) === null) {

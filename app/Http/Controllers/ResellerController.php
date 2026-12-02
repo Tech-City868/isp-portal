@@ -20,8 +20,21 @@ class ResellerController extends Controller
             'phone' => ['required', 'string', 'max:20', Rule::unique('resellers', 'phone')->ignore($r?->id)],
             'email' => ['nullable', 'email', 'max:150', Rule::unique('resellers', 'email')->ignore($r?->id)],
             'address' => ['nullable', 'string', 'max:500'],
+            'router_id' => ['nullable', 'integer', 'exists:mikrotik_servers,id'],
             'status' => ['required', Rule::in(['active', 'suspended'])],
         ];
+    }
+
+    private function routers()
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('mikrotik_servers')) {
+            return collect();
+        }
+        $query = DB::table('mikrotik_servers')->orderBy('id');
+        if (\Illuminate\Support\Facades\Schema::hasColumn('mikrotik_servers', 'name')) {
+            $query = DB::table('mikrotik_servers')->orderBy('name');
+        }
+        return $query->get();
     }
 
     public function index()
@@ -33,7 +46,10 @@ class ResellerController extends Controller
 
     public function create()
     {
-        return view('resellers.form', ['reseller' => new Reseller(['status' => 'active', 'auto_pay' => true])]);
+        return view('resellers.form', [
+            'reseller' => new Reseller(['status' => 'active', 'auto_pay' => true]),
+            'routers' => $this->routers(),
+        ]);
     }
 
     public function store(Request $request)
@@ -41,6 +57,7 @@ class ResellerController extends Controller
         $data = $request->validate($this->rules());
         $data['auto_pay'] = $request->boolean('auto_pay');
         $data['email'] = $data['email'] ?: null;
+        $data['router_id'] = ! empty($data['router_id']) ? (int) $data['router_id'] : null;
         $reseller = Reseller::create($data);
 
         return redirect()->route('resellers.show', $reseller)
@@ -64,7 +81,10 @@ class ResellerController extends Controller
 
     public function edit(Reseller $reseller)
     {
-        return view('resellers.form', compact('reseller'));
+        return view('resellers.form', [
+            'reseller' => $reseller,
+            'routers' => $this->routers(),
+        ]);
     }
 
     public function update(Request $request, Reseller $reseller)
@@ -72,9 +92,28 @@ class ResellerController extends Controller
         $data = $request->validate($this->rules($reseller));
         $data['auto_pay'] = $request->boolean('auto_pay');
         $data['email'] = $data['email'] ?: null;
+        $data['router_id'] = ! empty($data['router_id']) ? (int) $data['router_id'] : null;
         $reseller->update($data);
 
         return redirect()->route('resellers.show', $reseller)->with('success', 'Reseller update hoyeche.');
+    }
+
+    public function toggleStatus(Reseller $reseller)
+    {
+        $nextStatus = $reseller->status === 'active' ? 'suspended' : 'active';
+        $reseller->update(['status' => $nextStatus]);
+
+        return back()->with('success', "{$reseller->name} ekhon " . ($nextStatus === 'active' ? 'Enabled (Active)' : 'Disabled (Suspended)') . '.');
+    }
+
+    public function impersonate(Request $request, Reseller $reseller)
+    {
+        $request->session()->regenerate();
+        $request->session()->put('reseller_id', $reseller->id);
+        $request->session()->put('impersonating_reseller', true);
+
+        return redirect()->route('reseller.dashboard')
+            ->with('success', "Admin impersonation active: {$reseller->name} portal e login hoyeche.");
     }
 
     public function fund(Request $request, Reseller $reseller)

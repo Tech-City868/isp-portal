@@ -1,6 +1,7 @@
 @php
     $ispName = config('isp.name');
     $me = request()->attributes->get('reseller');
+    $isImpersonating = (bool) session('impersonating_reseller') && auth()->check();
     $nav = [
         ['reseller.dashboard', 'reseller.dashboard', 'Dashboard', 'home'],
         ['reseller.clients', 'reseller.clients*', 'My clients', 'users'],
@@ -20,6 +21,17 @@
 <body>
 <div class="page">
     <div class="page-wrapper">
+        @if ($isImpersonating && $me)
+            <div class="bg-warning text-dark py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom">
+                <div class="small fw-bold">
+                    Admin Impersonation Mode: You are viewing <u>{{ $me->name }}</u> ({{ $me->phone }}) as Admin ({{ auth()->user()->name }}).
+                </div>
+                <form method="POST" action="{{ route('reseller.leave-impersonate') }}" class="m-0">
+                    @csrf
+                    <button type="submit" class="btn btn-sm btn-dark">Back to Admin</button>
+                </form>
+            </div>
+        @endif
         <header class="navbar navbar-expand-md d-print-none topbar" data-bs-theme="dark">
             <div class="container-xl">
                 <a href="{{ route('reseller.dashboard') }}" class="d-flex align-items-center gap-2 text-decoration-none me-4">

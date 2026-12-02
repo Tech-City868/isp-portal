@@ -15,7 +15,9 @@ Route::get('/login', [AuthController::class, 'showLogin'])->name('login')->middl
 Route::post('/login', [AuthController::class, 'login'])->middleware(['guest', 'throttle:5,1']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
 
-Route::middleware('auth')->prefix('admin')->group(function () {
+Route::middleware(['auth', \App\Http\Middleware\CheckPermission::class])->prefix('admin')->group(function () {
+    Route::resource('staff', \App\Http\Controllers\StaffController::class)->except(['show', 'destroy']);
+    Route::post('staff/{staff}/toggle', [\App\Http\Controllers\StaffController::class, 'toggle'])->name('staff.toggle');
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::resource('packages', PackageController::class)->except(['show', 'destroy']);
     Route::resource('customers', CustomerController::class)->except(['index', 'show', 'destroy']);
@@ -36,6 +38,8 @@ Route::middleware('auth')->prefix('admin')->group(function () {
     Route::resource('resellers', \App\Http\Controllers\ResellerController::class)->except(['destroy']);
     Route::post('resellers/{reseller}/fund', [\App\Http\Controllers\ResellerController::class, 'fund'])->name('resellers.fund');
     Route::post('resellers/{reseller}/portal-password', [\App\Http\Controllers\ResellerController::class, 'portalPassword'])->name('resellers.portal-password');
+    Route::post('resellers/{reseller}/toggle', [\App\Http\Controllers\ResellerController::class, 'toggleStatus'])->name('resellers.toggle');
+    Route::post('resellers/{reseller}/impersonate', [\App\Http\Controllers\ResellerController::class, 'impersonate'])->name('resellers.impersonate');
     Route::get('resellers/{reseller}/tariff', [\App\Http\Controllers\ResellerTariffController::class, 'edit'])->name('resellers.tariff');
     Route::post('resellers/{reseller}/tariff', [\App\Http\Controllers\ResellerTariffController::class, 'update'])->name('resellers.tariff.update');
     Route::get('reseller-charges', [\App\Http\Controllers\ResellerReportController::class, 'dailyCharges'])->name('reseller-charges.index');
@@ -297,6 +301,10 @@ Route::prefix('reseller')->group(function () {
         Route::put('clients/{customer}', [\App\Http\Controllers\ResellerPortalController::class, 'updateClient'])->name('reseller.clients.update');
         Route::post('clients/{customer}/toggle', [\App\Http\Controllers\ResellerPortalController::class, 'toggleClient'])->name('reseller.clients.toggle');
         Route::get('ledger', [\App\Http\Controllers\ResellerPortalController::class, 'ledger'])->name('reseller.ledger');
+        Route::get('ledger/export', [\App\Http\Controllers\ResellerPortalController::class, 'exportLedger'])->name('reseller.ledger.export');
+        Route::get('clients/export', [\App\Http\Controllers\ResellerPortalController::class, 'exportClients'])->name('reseller.clients.export');
+        Route::get('clients/import-sample', [\App\Http\Controllers\ResellerPortalController::class, 'importSample'])->name('reseller.clients.import-sample');
+        Route::post('clients/import', [\App\Http\Controllers\ResellerPortalController::class, 'importClients'])->name('reseller.clients.import');
         Route::post('logout', [\App\Http\Controllers\ResellerPortalController::class, 'logout'])->name('reseller.logout');
     });
 });
@@ -325,3 +333,7 @@ Route::prefix('reseller')->group(function () {
     Route::post('fund/nagad', [\App\Http\Controllers\NagadController::class, 'payReseller'])
         ->middleware(\App\Http\Middleware\ResellerAuth::class)->name('reseller.nagad.pay');
 });
+Route::post('reseller/leave-impersonate', function (\Illuminate\Http\Request $request) {
+    $request->session()->forget(['reseller_id', 'impersonating_reseller']);
+    return redirect()->route('resellers.index')->with('success', 'Admin session e fire asha hoyeche.');
+})->middleware('auth')->name('reseller.leave-impersonate');

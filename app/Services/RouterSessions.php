@@ -49,7 +49,7 @@ class RouterSessions
             $sec = self::uptime((string) ($a['uptime'] ?? '0s'));
             [$rx, $tx] = $stats[$u] ?? [0, 0];
 
-            $vals = ['acctupdatetime' => $now, 'acctsessiontime' => $sec, 'acctinputoctets' => $rx, 'acctoutputoctets' => $tx, 'framedipaddress' => (string) ($a['address'] ?? '')];
+            $vals = ['acctupdatetime' => $now, 'acctinputoctets' => $rx, 'acctoutputoctets' => $tx, 'framedipaddress' => (string) ($a['address'] ?? '')];
 
             if (isset($open[$key])) {
                 DB::table('radacct')->where('radacctid', $open[$key]->radacctid)->update($vals);

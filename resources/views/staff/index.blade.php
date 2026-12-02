@@ -39,20 +39,26 @@
         background-color: #ffffff !important;
         overflow: hidden !important;
     }
-    .staff-perm-single-line {
-        display: block !important;
-        width: 100% !important;
+    .staff-perm-trigger {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 6px !important;
+        max-width: 100% !important;
+        padding: 3px 10px !important;
+        border-radius: 6px !important;
+        border: 1px solid #cbd5e1 !important;
+        background-color: #f8fafc !important;
+        color: #1e293b !important;
+        font-size: 0.8rem !important;
+        font-weight: 600 !important;
+        white-space: nowrap !important;
         overflow: hidden !important;
         text-overflow: ellipsis !important;
-        white-space: nowrap !important;
-        font-size: 0.84rem !important;
-        line-height: 1.4 !important;
-        color: #1e293b !important;
         cursor: pointer !important;
-        text-align: center !important;
     }
-    .staff-perm-single-line:hover {
-        text-decoration: underline;
+    .staff-perm-trigger:hover {
+        background-color: #e2e8f0 !important;
     }
     .staff-perm-drawer {
         display: none !important;
@@ -118,7 +124,6 @@
                 @php
                     $perms = $s->permissions ?? [];
                     $labels = collect($perms)->map(fn ($k) => $modules[$k]['label'] ?? $k)->values();
-                    $joinedText = $labels->implode(', ');
                 @endphp
                 <tr>
                     <td style="border: 1px solid #cbd5e1; text-align: center;" class="fw-bold">
@@ -136,13 +141,14 @@
                             </div>
                         @endif
                     </td>
-                    <td style="border: 1px solid #cbd5e1;">
+                    <td style="border: 1px solid #cbd5e1; text-align: center;">
                         @if ($labels->isNotEmpty())
                             <div
-                                class="staff-perm-single-line"
-                                title="Click to toggle all permissions"
-                                onclick="togglePermDrawer('perm-drawer-{{ $s->id }}')"
-                            >{{ $joinedText }}</div>
+                                class="staff-perm-trigger"
+                                data-open-label="{{ $labels->count() }} Permissions (Show)"
+                                data-close-label="{{ $labels->count() }} Permissions (Hide)"
+                                onclick="togglePermDrawer('perm-drawer-{{ $s->id }}', this)"
+                            >{{ $labels->count() }} Permissions (Show)</div>
                             <div class="staff-perm-drawer" id="perm-drawer-{{ $s->id }}">
                                 @foreach ($labels as $lbl)
                                     <span class="badge bg-azure-lt text-nowrap">{{ $lbl }}</span>
@@ -189,10 +195,15 @@
 
 @push('scripts')
 <script>
-function togglePermDrawer(drawerId) {
+function togglePermDrawer(drawerId, triggerEl) {
     const drawer = document.getElementById(drawerId);
     if (!drawer) return;
-    drawer.classList.toggle('is-open');
+    const isOpen = drawer.classList.toggle('is-open');
+    if (triggerEl) {
+        triggerEl.textContent = isOpen
+            ? triggerEl.getAttribute('data-close-label')
+            : triggerEl.getAttribute('data-open-label');
+    }
 }
 </script>
 @endpush

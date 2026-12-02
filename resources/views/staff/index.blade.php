@@ -1,16 +1,39 @@
 <style>
-.staff-users-table th, .staff-users-table td { vertical-align: middle; }
-.staff-users-table .perm-list { display: flex; flex-wrap: wrap; gap: 4px; max-width: 420px; }
-.staff-users-table .perm-list .badge { white-space: nowrap; }
-.staff-users-table .action-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
-.staff-users-table .action-group form { margin: 0; display: inline-flex; }
-.staff-users-table .action-group .btn, .staff-users-table .action-group button { white-space: nowrap; flex-shrink: 0; }
+.staff-panel-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.staff-panel-table th,
+.staff-panel-table td { vertical-align: middle !important; }
+.staff-perm-block {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-width: 460px;
+}
+.staff-perm-block .badge {
+    white-space: nowrap;
+}
+.staff-action-block {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+.staff-action-block form {
+    margin: 0;
+    display: inline-flex;
+}
+.staff-action-block .btn,
+.staff-action-block button {
+    white-space: nowrap !important;
+    flex-shrink: 0;
+}
 </style>
 @extends('layouts.admin')
 @section('pretitle', 'Administration')
 @section('title', 'Staff users & permissions')
 @section('actions')
-    <a href="{{ route('staff.create') }}" class="btn btn-primary text-nowrap"><x-icon name="plus" /> Add staff</a>
+    <div class="staff-action-block"><a href="{{ route('staff.create') }}" class="btn btn-primary text-nowrap"><x-icon name="plus" /> Add staff</a>
 @endsection
 @section('content')
 <div class="card mb-3">
@@ -23,7 +46,7 @@
 </div>
 <div class="card">
     <div class="table-responsive">
-        <table class="table card-table table-vcenter staff-users-table">
+        <table class="table card-table table-vcenter staff-panel-table">
             <thead>
                 <tr>
                     <th>Name</th>
@@ -59,13 +82,13 @@
                     </td>
                     <td class="text-end">
                         <div class="d-inline-flex gap-1">
-                            <a href="{{ route('staff.edit', $s) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
+                            <a href="{{ route('staff.edit', $s) }}" class="btn btn-sm btn-outline-secondary text-nowrap">Edit</a>
                             <form method="POST" action="{{ route('staff.toggle', $s) }}" class="d-inline">
                                 @csrf
-                                <button type="submit" class="btn btn-sm {{ $s->is_active ? 'btn-outline-warning' : 'btn-outline-success' }}">
+                                <button type="submit" class="btn btn-sm {{ $s->is_active ? 'btn-outline-warning' : 'btn-outline-success' }} text-nowrap">
                                     {{ $s->is_active ? 'Disable' : 'Enable' }}
                                 </button>
-                            </form>
+                            </form></div>
                         </div>
                     </td>
                 </tr>

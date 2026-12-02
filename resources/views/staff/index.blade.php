@@ -37,37 +37,16 @@
         border: 1px solid #cbd5e1 !important;
         vertical-align: middle !important;
         background-color: #ffffff !important;
-        overflow: hidden !important;
     }
-    .staff-perm-trigger {
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        gap: 6px !important;
-        max-width: 100% !important;
-        padding: 3px 10px !important;
-        border-radius: 6px !important;
-        border: 1px solid #cbd5e1 !important;
-        background-color: #f8fafc !important;
-        color: #1e293b !important;
-        font-size: 0.8rem !important;
-        font-weight: 600 !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
+    .staff-perm-cell {
         cursor: pointer !important;
-    }
-    .staff-perm-trigger:hover {
-        background-color: #e2e8f0 !important;
+        user-select: none !important;
     }
     .staff-perm-drawer {
         display: none !important;
         flex-wrap: wrap !important;
         justify-content: center !important;
         gap: 5px !important;
-        margin-top: 8px !important;
-        padding-top: 8px !important;
-        border-top: 1px dashed #cbd5e1 !important;
     }
     .staff-perm-drawer.is-open {
         display: flex !important;
@@ -141,23 +120,20 @@
                             </div>
                         @endif
                     </td>
-                    <td style="border: 1px solid #cbd5e1; text-align: center;">
+                    <td
+                        style="border: 1px solid #cbd5e1; text-align: center;"
+                        class="staff-perm-cell"
+                        title="Click to show/hide permissions"
+                        onclick="togglePermDrawer('perm-drawer-{{ $s->id }}')"
+                    >
                         @if ($labels->isNotEmpty())
-                            <div
-                                class="staff-perm-trigger"
-                                data-open-label="{{ $labels->count() }} Permissions (Show)"
-                                data-close-label="{{ $labels->count() }} Permissions (Hide)"
-                                onclick="togglePermDrawer('perm-drawer-{{ $s->id }}', this)"
-                            >{{ $labels->count() }} Permissions (Show)</div>
                             <div class="staff-perm-drawer" id="perm-drawer-{{ $s->id }}">
                                 @foreach ($labels as $lbl)
                                     <span class="badge bg-azure-lt text-nowrap">{{ $lbl }}</span>
                                 @endforeach
                             </div>
                         @else
-                            <div class="text-secondary small" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;">
-                                Dashboard only
-                            </div>
+                            <span class="text-secondary small">Dashboard only</span>
                         @endif
                     </td>
                     <td style="border: 1px solid #cbd5e1; text-align: center;">
@@ -195,15 +171,10 @@
 
 @push('scripts')
 <script>
-function togglePermDrawer(drawerId, triggerEl) {
+function togglePermDrawer(drawerId) {
     const drawer = document.getElementById(drawerId);
     if (!drawer) return;
-    const isOpen = drawer.classList.toggle('is-open');
-    if (triggerEl) {
-        triggerEl.textContent = isOpen
-            ? triggerEl.getAttribute('data-close-label')
-            : triggerEl.getAttribute('data-open-label');
-    }
+    drawer.classList.toggle('is-open');
 }
 </script>
 @endpush

@@ -301,6 +301,10 @@ Route::prefix('reseller')->group(function () {
         Route::put('clients/{customer}', [\App\Http\Controllers\ResellerPortalController::class, 'updateClient'])->name('reseller.clients.update');
         Route::post('clients/{customer}/toggle', [\App\Http\Controllers\ResellerPortalController::class, 'toggleClient'])->name('reseller.clients.toggle');
         Route::get('ledger', [\App\Http\Controllers\ResellerPortalController::class, 'ledger'])->name('reseller.ledger');
+        Route::get('billing', [\App\Http\Controllers\ResellerPortalController::class, 'billing'])->name('reseller.billing');
+        Route::get('billing/export', [\App\Http\Controllers\ResellerPortalController::class, 'exportBilling'])->name('reseller.billing.export');
+        Route::post('billing/{customer}/refresh', [\App\Http\Controllers\ResellerPortalController::class, 'refreshBillingClient'])->name('reseller.billing.refresh');
+        Route::post('billing/{customer}/pay', [\App\Http\Controllers\ResellerPortalController::class, 'payBillingClient'])->name('reseller.billing.pay');
         Route::get('ledger/export', [\App\Http\Controllers\ResellerPortalController::class, 'exportLedger'])->name('reseller.ledger.export');
         Route::get('clients/export', [\App\Http\Controllers\ResellerPortalController::class, 'exportClients'])->name('reseller.clients.export');
         Route::get('clients/import-sample', [\App\Http\Controllers\ResellerPortalController::class, 'importSample'])->name('reseller.clients.import-sample');

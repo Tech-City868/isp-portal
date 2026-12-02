@@ -553,4 +553,148 @@ class ResellerPortalController extends Controller
         $r->forceFill(['password' => Hash::make($request->input('password'))])->save();
         return back()->with('success', 'Password bodle geche.');
     }
+
+    public function billing(Request $request)
+    {
+        $reseller = $this->me($request);
+        $ratesMap = $this->rates($reseller);
+        $today = now()->toDateString();
+
+        $allClients = Customer::with('package')
+            ->where('reseller_id', $reseller->id)
+            ->where('status', '!=', 'disconnected')
+            ->get();
+
+        $onlineUsernames = Usage::openSessions()
+            ->whereIn('username', $allClients->pluck('pppoe_username')->filter())
+            ->pluck('username')
+            ->flip();
+
+        $paidClientCount = 0;
+        $dueClientCount = 0;
+        $paidAmount = 0.0;
+        $dueAmount = 0.0;
+
+        foreach ($allClients as $c) {
+            $bill = (float) ($ratesMap[$c->package_id] ?? ($c->monthly_bill ?? 0));
+            $isDue = ($c->status === 'suspended') || ($c->expiry_date && $c->expiry_date->toDateString() < $today);
+            if ($isDue) {
+                $dueClientCount++;
+                $dueAmount += $bill;
+            } else {
+                $paidClientCount++;
+                $paidAmount += $bill;
+            }
+        }
+
+        $filter = $request->get('filter', 'all');
+        $q = trim((string) $request->get('q', ''));
+
+        $filtered = $allClients->filter(function ($c) use ($filter, $q, $today) {
+            $isDue = ($c->status === 'suspended') || ($c->expiry_date && $c->expiry_date->toDateString() < $today);
+            $isExpired = $c->expiry_date && $c->expiry_date->toDateString() < $today;
+
+            if ($filter === 'due' && !$isDue) {
+                return false;
+            }
+            if ($filter === 'paid' && $isDue) {
+                return false;
+            }
+            if ($filter === 'expired' && !$isExpired) {
+                return false;
+            }
+
+            if ($q !== '') {
+                $hay = strtolower(implode(' ', [
+                    (string) $c->customer_code,
+                    (string) $c->pppoe_username,
+                    (string) $c->name,
+                    (string) $c->phone,
+                    (string) optional($c->package)->name,
+                ]));
+                if (str_contains($hay, strtolower($q)) === false) {
+                    return false;
+                }
+            }
+            return true;
+        })->values();
+
+        $perPage = (int) $request->get('per_page', 25);
+        if (!in_array($perPage, [15, 25, 50, 100], true)) {
+            $perPage = 25;
+        }
+        $page = max(1, (int) $request->get('page', 1));
+        $clients = new \Illuminate\Pagination\LengthAwarePaginator(
+            $filtered->forPage($page, $perPage)->values(),
+            $filtered->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        return view('reseller.billing', compact(
+            'reseller', 'clients', 'ratesMap', 'onlineUsernames', 'today',
+            'paidClientCount', 'dueClientCount', 'paidAmount', 'dueAmount', 'filter', 'q', 'perPage'
+        ));
+    }
+
+    public function exportBilling(Request $request)
+    {
+        $reseller = $this->me($request);
+        $ratesMap = $this->rates($reseller);
+        $today = now()->toDateString();
+
+        $rows = Customer::with('package')
+            ->where('reseller_id', $reseller->id)
+            ->where('status', '!=', 'disconnected')
+            ->orderBy('id')
+            ->get();
+
+        $filename = 'reseller-billing-' . now()->format('Y-m-d') . '.csv';
+        return response()->streamDownload(function () use ($rows, $ratesMap, $today) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Code', 'PPPoE ID', 'Client Name', 'Mobile', 'Package', 'Expiry Date', 'Monthly Bill', 'Due', 'Status']);
+            foreach ($rows as $c) {
+                $bill = (float) ($ratesMap[$c->package_id] ?? ($c->monthly_bill ?? 0));
+                $isDue = ($c->status === 'suspended') || ($c->expiry_date && $c->expiry_date->toDateString() < $today);
+                fputcsv($out, [
+                    $c->customer_code ?: ('C-' . $c->id),
+                    $c->pppoe_username,
+                    $c->name,
+                    $c->phone,
+                    optional($c->package)->name ?? '-',
+                    $c->expiry_date ? $c->expiry_date->toDateString() : '-',
+                    number_format($bill, 2, '.', ''),
+                    number_format($isDue ? $bill : 0, 2, '.', ''),
+                    $c->status,
+                ]);
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv']);
+    }
+
+    public function refreshBillingClient(Request $request, Customer $customer)
+    {
+        $reseller = $this->me($request);
+        abort_unless((int) $customer->reseller_id === (int) $reseller->id, 403);
+
+        $customer->touch();
+        return back()->with('success', ($customer->pppoe_username ?: $customer->name) . ' er status refresh hoyeche.');
+    }
+
+    public function payBillingClient(Request $request, Customer $customer)
+    {
+        $reseller = $this->me($request);
+        abort_unless((int) $customer->reseller_id === (int) $reseller->id, 403);
+
+        $baseExpiry = ($customer->expiry_date && $customer->expiry_date->isFuture())
+            ? $customer->expiry_date->copy()
+            : now();
+        $customer->expiry_date = $baseExpiry->addDays(30)->toDateString();
+        $customer->status = 'active';
+        $customer->suspend_reason = null;
+        $customer->save();
+
+        return back()->with('success', ($customer->pppoe_username ?: $customer->name) . ' er bill collect / expiry 30 din barano hoyeche.');
+    }
 }

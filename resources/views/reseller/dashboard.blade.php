@@ -16,18 +16,59 @@
     <div class="col-sm-6 col-xl-3"><x-tile label="Balance lasts" :value="$daysLeft === null ? '-' : $daysLeft . ' day'" color="purple" icon="clock" caption="Ekhon-er balance e" /></div>
     <div class="col-sm-6 col-xl-3"><x-tile label="Online now" :value="number_format($online)" color="slate" icon="wifi" caption="Connected clients" /></div>
 
+    <div class="col-sm-6 col-xl-3"><x-tile label="Monthly charged" :value="'৳ ' . number_format($monthlyCharged, 2)" color="cyan" icon="calendar" caption="Ei masher total charge" :href="route('reseller.ledger')" /></div>
+    <div class="col-sm-6 col-xl-3"><x-tile label="Monthly tariff value" :value="'৳ ' . number_format($monthlyTariffTotal, 2)" color="teal" icon="wallet" caption="Active clients tariff" /></div>
+    <div class="col-sm-6 col-xl-3"><x-tile label="New this month" :value="number_format($newThisMonth)" color="purple" icon="user-plus" caption="Ei mashe notun client" :href="route('reseller.clients')" /></div>
+    <div class="col-sm-6 col-xl-3"><x-tile label="Bill date expire" :value="number_format($counts->expired)" color="orange" icon="calendar" caption="Active clients whose date passed" :href="route('reseller.clients', ['expired' => 1])" /></div>
+
     <div class="col-sm-6 col-xl-3"><x-tile label="Total clients" :value="number_format($counts->total)" color="cyan" icon="users" caption="All clients" :href="route('reseller.clients')" /></div>
     <div class="col-sm-6 col-xl-3"><x-tile label="Running clients" :value="number_format($counts->active)" color="teal" icon="user-check" caption="Active" :href="route('reseller.clients', ['status' => 'active'])" /></div>
     <div class="col-sm-6 col-xl-3"><x-tile label="Suspended" :value="number_format($counts->suspended)" color="purple" icon="ban" :caption="'Low balance block: ' . $counts->blocked" :href="route('reseller.clients', ['status' => 'suspended'])" /></div>
-    <div class="col-sm-6 col-xl-3"><x-tile label="Bill date expire" :value="number_format($counts->expired)" color="orange" icon="calendar" caption="Active clients whose date passed" :href="route('reseller.clients', ['expired' => 1])" /></div>
     <div class="col-sm-6 col-xl-3"><x-tile label="Left clients" :value="number_format($counts->left_c)" color="slate" icon="user-x" caption="Admin ke left korechhe" :href="route('reseller.clients', ['status' => 'disconnected'])" /></div>
 
-    <div class="col-lg-7">
+    <div class="col-lg-6">
         <div class="card h-100">
             <div class="card-header justify-content-center"><h3 class="card-title fs-3 fw-bold">Daily charge (last 14 days)</h3></div>
             <div class="card-body"><x-bars :series="$series" :money="true" :height="200" /></div>
         </div>
     </div>
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header justify-content-center"><h3 class="card-title fs-3 fw-bold">Monthly new client (last 6 months)</h3></div>
+            <div class="card-body"><x-bars :series="$monthlyNewSeries" :money="false" :height="200" /></div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header"><h3 class="card-title">Top 20 due / expired clients</h3><div class="card-actions"><a href="{{ route('reseller.clients', ['expired' => 1]) }}">View expired</a></div></div>
+            <div class="table-responsive">
+                <table class="table card-table table-vcenter">
+                    <thead><tr><th>Client / PPPoE</th><th>Phone</th><th>Expiry</th><th>Status</th><th class="text-end">Tariff Rate</th></tr></thead>
+                    <tbody>
+                    @forelse ($topDueClients as $dc)
+                        @php $rateVal = $ratesMap[$dc->package_id] ?? ($dc->monthly_bill ?? 0); @endphp
+                        <tr>
+                            <td>
+                                <div class="fw-bold">{{ $dc->name }}</div>
+                                <div class="text-secondary small">{{ $dc->pppoe_username }}</div>
+                            </td>
+                            <td>{{ $dc->phone }}</td>
+                            <td>{{ $dc->expiry_date ? $dc->expiry_date->format('d M Y') : '-' }}</td>
+                            <td>
+                                <span class="badge {{ $dc->status === 'suspended' ? 'bg-red-lt' : 'bg-orange-lt' }}">{{ ucfirst($dc->status) }}</span>
+                            </td>
+                            <td class="text-end fw-bold">৳ {{ number_format((float) $rateVal, 2) }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="text-center text-secondary py-4">Kono due ba expired client nai.</td></tr>
+                    @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <div class="col-lg-5">
         <div class="card panel-navy h-100">
             <div class="card-header"><h3 class="card-title">Notice</h3></div>

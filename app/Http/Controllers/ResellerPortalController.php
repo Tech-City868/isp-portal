@@ -129,7 +129,64 @@ class ResellerPortalController extends Controller
         $notices = ResellerNotice::where('is_active', true)->orderByDesc('id')->limit(5)->get();
         $txns = $reseller->transactions()->orderByDesc('id')->limit(8)->get();
 
-        return view('reseller.dashboard', compact('reseller', 'dailyTotal', 'daysLeft', 'counts', 'online', 'series', 'notices', 'txns'));
+        $monthStart = now()->startOfMonth()->toDateString();
+        $monthlyCharged = (float) DB::table('reseller_charges')
+            ->where('reseller_id', $reseller->id)
+            ->where('charge_date', '>=', $monthStart)
+            ->sum('amount');
+
+        $ratesMap = $this->rates($reseller);
+        $activePkgs = DB::table('customers')
+            ->where('reseller_id', $reseller->id)
+            ->where('status', 'active')
+            ->pluck('package_id');
+
+        $monthlyTariffTotal = 0.0;
+        foreach ($activePkgs as $pkgId) {
+            $monthlyTariffTotal += (float) ($ratesMap[$pkgId] ?? 0);
+        }
+
+        $newThisMonth = (int) DB::table('customers')
+            ->where('reseller_id', $reseller->id)
+            ->where('created_at', '>=', now()->startOfMonth())
+            ->count();
+
+        $rawMonthly = DB::table('customers')
+            ->where('reseller_id', $reseller->id)
+            ->where('created_at', '>=', now()->subMonths(5)->startOfMonth())
+            ->selectRaw("DATE_FORMAT(created_at, '%Y-%m') as ym, COUNT(*) as cnt")
+            ->groupBy('ym')
+            ->pluck('cnt', 'ym');
+
+        $monthlyNewSeries = [];
+        for ($i = 5; $i >= 0; $i--) {
+            $m = now()->subMonths($i);
+            $key = $m->format('Y-m');
+            $monthlyNewSeries[] = [
+                'label' => $m->format('M'),
+                'value' => (int) ($rawMonthly[$key] ?? 0),
+            ];
+        }
+
+        $topDueClients = Customer::with('package')
+            ->where('reseller_id', $reseller->id)
+            ->where('status', '!=', 'disconnected')
+            ->where(function ($w) {
+                $w->where('status', 'suspended')
+                  ->orWhere(function ($q) {
+                      $q->whereNotNull('expiry_date')
+                        ->where('expiry_date', '<', now()->toDateString());
+                  });
+            })
+            ->orderBy('expiry_date')
+            ->limit(20)
+            ->get();
+
+        return view('reseller.dashboard', compact(
+            'reseller', 'dailyTotal', 'daysLeft', 'counts', 'online',
+            'series', 'notices', 'txns', 'monthlyCharged',
+            'monthlyTariffTotal', 'newThisMonth', 'monthlyNewSeries', 'topDueClients', 'ratesMap'
+        ));
     }
 
     public function ledger(Request $request)

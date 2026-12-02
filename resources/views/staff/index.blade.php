@@ -10,114 +10,116 @@
 
 @push('styles')
 <style>
-    .staff-box-scroll {
+    .staff-compact-scroll {
         width: 100%;
         overflow-x: auto;
     }
-    .staff-box-table {
+    .staff-compact-table {
         width: 100%;
         border-collapse: collapse;
         table-layout: fixed;
         margin: 0;
     }
-    .staff-box-table > thead > tr > th {
+    .staff-compact-table > thead > tr > th {
         background-color: #1e3a5f !important;
         color: #ffffff !important;
         font-weight: 600;
-        font-size: 0.85rem;
-        padding: 11px 14px !important;
+        font-size: 0.82rem;
+        padding: 8px 10px !important;
         border: 1px solid #2b4c76 !important;
         vertical-align: middle !important;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
-    .staff-box-table > tbody > tr > td {
-        padding: 11px 14px !important;
+    .staff-compact-table > tbody > tr > td {
+        padding: 8px 10px !important;
         border: 1px solid #cbd5e1 !important;
         vertical-align: middle !important;
         background-color: #ffffff;
-        overflow: hidden;
+        position: relative;
     }
-    .staff-col-name { width: 14%; }
-    .staff-col-contact { width: 22%; }
-    .staff-col-perms { width: 36%; }
-    .staff-col-status { width: 12%; }
-    .staff-col-action { width: 16%; }
+    .staff-col-name { width: 13%; }
+    .staff-col-contact { width: 23%; }
+    .staff-col-perms { width: 34%; }
+    .staff-col-status { width: 11%; }
+    .staff-col-action { width: 19%; }
 
-    .staff-cell-clip {
+    .staff-clip-text {
         display: block;
         width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        font-size: 0.84rem;
+        line-height: 1.35;
     }
-    .staff-perm-box {
+    .staff-perm-trigger-wrap {
+        position: relative;
         width: 100%;
         min-width: 0;
     }
-    .staff-perm-top-text {
+    .staff-perm-clickable {
         display: block;
         width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-size: 0.875rem;
-        line-height: 1.45;
+        font-size: 0.84rem;
+        line-height: 1.4;
         color: #1e293b;
-        text-align: center;
-    }
-    .staff-perm-mini-bar {
-        display: flex;
-        justify-content: center;
-        margin-top: 6px;
-    }
-    .staff-mini-toggle {
-        border: 1px solid #94a3b8;
-        background-color: #f8fafc;
-        color: #1e3a5f;
-        font-size: 0.7rem;
-        font-weight: 600;
-        line-height: 1.2;
-        padding: 2px 8px;
-        border-radius: 4px;
         cursor: pointer;
-        white-space: nowrap;
+        user-select: none;
+        padding: 2px 4px;
+        border-radius: 4px;
     }
-    .staff-mini-toggle:hover {
-        background-color: #e2e8f0;
+    .staff-perm-clickable:hover {
+        background-color: #f1f5f9;
+        color: #0f172a;
     }
-    .staff-perm-full-panel {
+    .staff-perm-popover {
         display: none;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 5px;
-        margin-top: 8px;
-        padding-top: 8px;
-        border-top: 1px dashed #cbd5e1;
+        position: fixed;
+        z-index: 1080;
+        width: 340px;
+        max-width: calc(100vw - 24px);
+        background-color: #ffffff;
+        border: 1px solid #94a3b8;
+        border-radius: 8px;
+        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.18);
+        padding: 10px 12px;
     }
-    .staff-perm-box.is-expanded .staff-perm-full-panel {
+    .staff-perm-popover.is-visible {
+        display: block;
+    }
+    .staff-perm-popover-title {
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #475569;
+        margin-bottom: 6px;
         display: flex;
+        justify-content: space-between;
+        align-items: center;
     }
-    .staff-perm-box.is-expanded .staff-perm-top-text {
-        white-space: normal;
-        word-break: break-word;
+    .staff-perm-popover-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
     }
-    .staff-action-box {
+    .staff-action-inline {
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 6px;
         flex-wrap: nowrap;
         white-space: nowrap;
-        max-width: 100%;
     }
-    .staff-action-box form {
+    .staff-action-inline form {
         margin: 0;
         display: inline-flex;
     }
-    .staff-action-box .btn,
-    .staff-action-box button {
+    .staff-action-inline .btn,
+    .staff-action-inline button {
         white-space: nowrap;
         flex-shrink: 0;
     }
@@ -126,7 +128,7 @@
 
 @section('content')
 <div class="card mb-3">
-    <div class="card-header">
+    <div class="card-header py-2">
         <h3 class="card-title">Super Admin</h3>
     </div>
     <div class="card-body py-2">
@@ -139,8 +141,8 @@
 </div>
 
 <div class="card">
-    <div class="staff-box-scroll">
-        <table class="staff-box-table">
+    <div class="staff-compact-scroll">
+        <table class="staff-compact-table">
             <thead>
                 <tr>
                     <th class="staff-col-name">Name</th>
@@ -155,40 +157,38 @@
                 @php
                     $perms = $s->permissions ?? [];
                     $labels = collect($perms)->map(fn ($k) => $modules[$k]['label'] ?? $k)->values();
-                    $joinedPermText = $labels->implode(', ');
+                    $joinedText = $labels->implode(', ');
                 @endphp
                 <tr>
                     <td class="fw-bold text-center">
-                        <span class="staff-cell-clip" title="{{ $s->name }}">{{ $s->name }}</span>
+                        <span class="staff-clip-text" title="{{ $s->name }}">{{ $s->name }}</span>
                     </td>
                     <td class="text-center">
-                        <div class="staff-cell-clip" title="{{ $s->email }}">{{ $s->email }}</div>
+                        <div class="staff-clip-text" title="{{ $s->email }}">{{ $s->email }}</div>
                         @if ($s->phone)
-                            <div class="text-secondary small staff-cell-clip" title="{{ $s->phone }}">{{ $s->phone }}</div>
+                            <div class="text-secondary small staff-clip-text" title="{{ $s->phone }}">{{ $s->phone }}</div>
                         @endif
                     </td>
                     <td>
-                        <div class="staff-perm-box" id="perm-box-{{ $s->id }}">
+                        <div class="staff-perm-trigger-wrap">
                             @if ($labels->isNotEmpty())
-                                <div class="staff-perm-top-text" title="{{ $joinedPermText }}">
-                                    {{ $joinedPermText }}
-                                </div>
-                                <div class="staff-perm-mini-bar">
-                                    <button
-                                        type="button"
-                                        class="staff-mini-toggle"
-                                        data-more="More ({{ $labels->count() }})"
-                                        data-less="Less"
-                                        onclick="toggleStaffPermBox('perm-box-{{ $s->id }}', this)"
-                                    >More ({{ $labels->count() }})</button>
-                                </div>
-                                <div class="staff-perm-full-panel">
-                                    @foreach ($labels as $lbl)
-                                        <span class="badge bg-azure-lt text-nowrap">{{ $lbl }}</span>
-                                    @endforeach
+                                <div
+                                    class="staff-perm-clickable text-center"
+                                    onclick="toggleStaffPermPopover(event, 'perm-pop-{{ $s->id }}')"
+                                >{{ $joinedText }}</div>
+                                <div class="staff-perm-popover" id="perm-pop-{{ $s->id }}" onclick="event.stopPropagation()">
+                                    <div class="staff-perm-popover-title">
+                                        <span>Permissions ({{ $labels->count() }})</span>
+                                        <span class="text-secondary" style="cursor:pointer;" onclick="closeAllStaffPermPopovers()">✕</span>
+                                    </div>
+                                    <div class="staff-perm-popover-list">
+                                        @foreach ($labels as $lbl)
+                                            <span class="badge bg-azure-lt text-nowrap">{{ $lbl }}</span>
+                                        @endforeach
+                                    </div>
                                 </div>
                             @else
-                                <span class="text-secondary small staff-cell-clip text-center">Dashboard only</span>
+                                <span class="text-secondary small staff-clip-text text-center">Dashboard only</span>
                             @endif
                         </div>
                     </td>
@@ -198,7 +198,7 @@
                         </span>
                     </td>
                     <td class="text-center">
-                        <div class="staff-action-box">
+                        <div class="staff-action-inline">
                             <a href="{{ route('staff.edit', $s) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
                             <form method="POST" action="{{ route('staff.toggle', $s) }}">
                                 @csrf
@@ -217,7 +217,7 @@
             </tbody>
         </table>
     </div>
-    <div class="card-footer">
+    <div class="card-footer py-2">
         {{ $staff->links() }}
     </div>
 </div>
@@ -225,11 +225,39 @@
 
 @push('scripts')
 <script>
-function toggleStaffPermBox(boxId, btn) {
-    const box = document.getElementById(boxId);
-    if (!box) return;
-    const expanded = box.classList.toggle('is-expanded');
-    btn.textContent = expanded ? btn.getAttribute('data-less') : btn.getAttribute('data-more');
+function closeAllStaffPermPopovers() {
+    document.querySelectorAll('.staff-perm-popover.is-visible').forEach(el => {
+        el.classList.remove('is-visible');
+    });
 }
+
+function toggleStaffPermPopover(event, popId) {
+    event.stopPropagation();
+    const pop = document.getElementById(popId);
+    if (!pop) return;
+
+    const alreadyOpen = pop.classList.contains('is-visible');
+    closeAllStaffPermPopovers();
+    if (alreadyOpen) return;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    pop.classList.add('is-visible');
+
+    const popWidth = pop.offsetWidth || 340;
+    let left = rect.left + (rect.width / 2) - (popWidth / 2);
+    left = Math.max(12, Math.min(left, window.innerWidth - popWidth - 12));
+
+    let top = rect.bottom + 8;
+    const popHeight = pop.offsetHeight || 160;
+    if (top + popHeight > window.innerHeight - 12) {
+        top = Math.max(12, rect.top - popHeight - 8);
+    }
+
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+}
+
+document.addEventListener('click', closeAllStaffPermPopovers);
+window.addEventListener('scroll', closeAllStaffPermPopovers, true);
 </script>
 @endpush

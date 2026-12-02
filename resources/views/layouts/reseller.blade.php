@@ -7,6 +7,7 @@
         ['reseller.clients', 'reseller.clients*', 'My clients', 'users'],
         ['reseller.fund', 'reseller.fund*', 'Add fund', 'credit-card'],
         ['reseller.ledger', 'reseller.ledger', 'Balance history', 'wallet'],
+        ['reseller.billing', 'reseller.billing*', 'Billing', 'receipt'],
     ];
 @endphp
 <!DOCTYPE html>
@@ -45,7 +46,14 @@
                     <ul class="navbar-nav flex-row gap-3">
                         @foreach ($nav as $n)
                             <li class="nav-item {{ request()->routeIs($n[1]) ? 'active' : '' }}">
-                                <a class="nav-link" href="{{ route($n[0]) }}"><x-icon :name="$n[3]" /> <span class="ms-1 d-none d-sm-inline">{{ $n[2] }}</span></a>
+                                <a class="nav-link" href="{{ route($n[0]) }}">
+                                    @if ($n[0] === 'reseller.billing')
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16l-3 -2l-2 2l-2 -2l-2 2l-2 -2l-3 2" /><path d="M9 7h6" /><path d="M9 11h6" /><path d="M9 15h4" /></svg>
+                                    @else
+                                        <x-icon :name="$n[3]" />
+                                    @endif
+                                    <span class="ms-1 d-none d-sm-inline">{{ $n[2] }}</span>
+                                </a>
                             </li>
                         @endforeach
                     </ul>

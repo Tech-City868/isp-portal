@@ -1,8 +1,16 @@
+<style>
+.staff-users-table th, .staff-users-table td { vertical-align: middle; }
+.staff-users-table .perm-list { display: flex; flex-wrap: wrap; gap: 4px; max-width: 420px; }
+.staff-users-table .perm-list .badge { white-space: nowrap; }
+.staff-users-table .action-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
+.staff-users-table .action-group form { margin: 0; display: inline-flex; }
+.staff-users-table .action-group .btn, .staff-users-table .action-group button { white-space: nowrap; flex-shrink: 0; }
+</style>
 @extends('layouts.admin')
 @section('pretitle', 'Administration')
 @section('title', 'Staff users & permissions')
 @section('actions')
-    <a href="{{ route('staff.create') }}" class="btn btn-primary"><x-icon name="plus" /> Add staff</a>
+    <a href="{{ route('staff.create') }}" class="btn btn-primary text-nowrap"><x-icon name="plus" /> Add staff</a>
 @endsection
 @section('content')
 <div class="card mb-3">
@@ -15,7 +23,7 @@
 </div>
 <div class="card">
     <div class="table-responsive">
-        <table class="table card-table table-vcenter">
+        <table class="table card-table table-vcenter staff-users-table">
             <thead>
                 <tr>
                     <th>Name</th>

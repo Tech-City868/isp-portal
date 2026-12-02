@@ -36,8 +36,11 @@ class DashboardController extends Controller
             ->whereMonth('paid_at', now()->month)->whereYear('paid_at', $year)
             ->distinct()->count('customer_id');
 
-        $onlineNow = Usage::onlineCount();
-
+$onlineNow = (int) Usage::openSessions()
+    ->join('customers', 'customers.pppoe_username', '=', 'radacct.username')
+    ->whereNull('customers.reseller_id')
+    ->distinct()
+    ->count('radacct.username');
         $totalDue = DB::table('invoices')->whereIn('status', ['unpaid', 'partial'])
             ->selectRaw('COALESCE(SUM(amount - paid_amount), 0) as due')->value('due');
         $collectedMonth = DB::table('payments')->where('status', 'completed')

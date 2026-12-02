@@ -10,73 +10,92 @@
 
 @push('styles')
 <style>
-    .staff-grid-wrap {
+    .staff-table-shell {
         width: 100%;
         overflow-x: auto;
     }
-    .staff-col-table {
+    .staff-grid-table {
         width: 100%;
         border-collapse: collapse;
+        margin: 0;
     }
-    .staff-col-table th,
-    .staff-col-table td {
-        vertical-align: middle !important;
-        padding: 12px 14px !important;
-        border-right: 1px solid rgba(98, 105, 118, 0.16);
-    }
-    .staff-col-table th:last-child,
-    .staff-col-table td:last-child {
-        border-right: 0;
-    }
-    .staff-perm-cell {
-        min-width: 280px;
-        max-width: 460px;
-    }
-    .staff-perm-wrap {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px;
-    }
-    .staff-perm-wrap .badge {
+    .staff-grid-table thead th {
+        background-color: #1e3a5f;
+        color: #ffffff;
+        font-weight: 600;
+        font-size: 0.85rem;
+        padding: 11px 14px;
+        border: 1px solid #2b4c76;
+        vertical-align: middle;
         white-space: nowrap;
-        margin: 0 !important;
     }
-    .staff-perm-extra {
+    .staff-grid-table tbody td {
+        padding: 12px 14px;
+        border: 1px solid rgba(98, 105, 118, 0.22);
+        vertical-align: middle;
+        background-color: #ffffff;
+    }
+    .staff-perm-col {
+        min-width: 240px;
+        max-width: 420px;
+    }
+    .staff-perm-summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        cursor: pointer;
+    }
+    .staff-perm-compact-text {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 320px;
+        font-size: 0.875rem;
+        color: #1e293b;
+    }
+    .staff-perm-full-list {
         display: none;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 8px;
     }
-    .staff-perm-wrap.is-expanded .staff-perm-extra {
-        display: inline-flex;
+    .staff-perm-box.is-open .staff-perm-full-list {
+        display: flex;
     }
-    .staff-perm-toggle {
-        border: 1px dashed rgba(32, 107, 196, 0.55);
-        background: rgba(32, 107, 196, 0.06);
-        color: #206bc4;
+    .staff-perm-box.is-open .staff-perm-compact-text {
+        font-weight: 600;
+    }
+    .staff-perm-toggle-btn {
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #1e3a5f;
         font-size: 0.75rem;
         font-weight: 600;
         padding: 2px 8px;
-        border-radius: 999px;
-        cursor: pointer;
+        border-radius: 4px;
         white-space: nowrap;
-        line-height: 1.35;
+        cursor: pointer;
+        flex-shrink: 0;
     }
-    .staff-perm-toggle:hover {
-        background: rgba(32, 107, 196, 0.14);
+    .staff-perm-toggle-btn:hover {
+        background: #e2e8f0;
     }
-    .staff-action-block {
+    .staff-action-cell-box {
         display: inline-flex;
         align-items: center;
-        justify-content: flex-end;
+        justify-content: center;
         gap: 6px;
         flex-wrap: nowrap;
         white-space: nowrap;
     }
-    .staff-action-block form {
-        display: inline-flex;
+    .staff-action-cell-box form {
         margin: 0;
+        display: inline-flex;
     }
-    .staff-action-block .btn,
-    .staff-action-block button {
+    .staff-action-cell-box .btn,
+    .staff-action-cell-box button {
         white-space: nowrap;
         flex-shrink: 0;
     }
@@ -98,15 +117,15 @@
 </div>
 
 <div class="card">
-    <div class="staff-grid-wrap">
-        <table class="table card-table table-vcenter staff-col-table">
+    <div class="staff-table-shell">
+        <table class="staff-grid-table">
             <thead>
                 <tr>
                     <th class="text-nowrap">Name</th>
                     <th class="text-nowrap">Email / Phone</th>
                     <th class="text-nowrap">Permissions</th>
-                    <th class="text-nowrap">Status</th>
-                    <th class="text-end text-nowrap">Action</th>
+                    <th class="text-center text-nowrap">Status</th>
+                    <th class="text-center text-nowrap">Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -114,8 +133,7 @@
                 @php
                     $perms = $s->permissions ?? [];
                     $labels = collect($perms)->map(fn ($k) => $modules[$k]['label'] ?? $k)->values();
-                    $visibleLimit = 3;
-                    $extraCount = max(0, $labels->count() - $visibleLimit);
+                    $joinedText = $labels->implode(', ');
                 @endphp
                 <tr>
                     <td class="fw-bold text-nowrap">{{ $s->name }}</td>
@@ -125,35 +143,37 @@
                             <div class="text-secondary small">{{ $s->phone }}</div>
                         @endif
                     </td>
-                    <td class="staff-perm-cell">
-                        <div class="staff-perm-wrap" id="perm-wrap-{{ $s->id }}">
-                            @forelse ($labels as $idx => $lbl)
-                                <span class="badge bg-azure-lt {{ $idx >= $visibleLimit ? 'staff-perm-extra' : '' }}">
-                                    {{ $lbl }}
-                                </span>
-                            @empty
+                    <td class="staff-perm-col">
+                        <div class="staff-perm-box" id="staff-perm-{{ $s->id }}">
+                            @if ($labels->isNotEmpty())
+                                <div class="staff-perm-summary" onclick="toggleStaffPermBox('staff-perm-{{ $s->id }}', this)">
+                                    <span class="staff-perm-compact-text" title="{{ $joinedText }}">
+                                        {{ $joinedText }}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        class="staff-perm-toggle-btn"
+                                        data-more="Show all ({{ $labels->count() }})"
+                                        data-less="Hide"
+                                    >Show all ({{ $labels->count() }})</button>
+                                </div>
+                                <div class="staff-perm-full-list">
+                                    @foreach ($labels as $lbl)
+                                        <span class="badge bg-azure-lt text-nowrap">{{ $lbl }}</span>
+                                    @endforeach
+                                </div>
+                            @else
                                 <span class="text-secondary small text-nowrap">Dashboard only</span>
-                            @endforelse
-
-                            @if ($extraCount > 0)
-                                <button
-                                    type="button"
-                                    class="staff-perm-toggle"
-                                    data-target="perm-wrap-{{ $s->id }}"
-                                    data-more-text="+{{ $extraCount }} more"
-                                    data-less-text="Show less"
-                                    onclick="toggleStaffPermissions(this)"
-                                >+{{ $extraCount }} more</button>
                             @endif
                         </div>
                     </td>
-                    <td class="text-nowrap">
+                    <td class="text-center text-nowrap">
                         <span class="badge {{ $s->is_active ? 'bg-green-lt' : 'bg-red-lt' }}">
                             {{ $s->is_active ? 'Active' : 'Inactive' }}
                         </span>
                     </td>
-                    <td class="text-end text-nowrap">
-                        <div class="staff-action-block">
+                    <td class="text-center text-nowrap">
+                        <div class="staff-action-cell-box">
                             <a href="{{ route('staff.edit', $s) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
                             <form method="POST" action="{{ route('staff.toggle', $s) }}">
                                 @csrf
@@ -180,14 +200,14 @@
 
 @push('scripts')
 <script>
-function toggleStaffPermissions(btn) {
-    const targetId = btn.getAttribute('data-target');
-    const wrap = document.getElementById(targetId);
-    if (!wrap) return;
-    const expanded = wrap.classList.toggle('is-expanded');
-    btn.textContent = expanded
-        ? btn.getAttribute('data-less-text')
-        : btn.getAttribute('data-more-text');
+function toggleStaffPermBox(boxId, triggerEl) {
+    const box = document.getElementById(boxId);
+    if (!box) return;
+    const isOpen = box.classList.toggle('is-open');
+    const btn = triggerEl.querySelector('.staff-perm-toggle-btn');
+    if (btn) {
+        btn.textContent = isOpen ? btn.getAttribute('data-less') : btn.getAttribute('data-more');
+    }
 }
 </script>
 @endpush

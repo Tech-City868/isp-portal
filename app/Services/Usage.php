@@ -11,7 +11,7 @@ class Usage
     {
         return DB::table('radacct')
             ->whereNull('acctstoptime')
-            ->whereRaw('COALESCE(acctupdatetime, acctstarttime) >= NOW() - INTERVAL 15 MINUTE');
+            ->whereRaw('COALESCE(acctupdatetime, acctstarttime) >= ?', [now()->subMinutes(15)->toDateTimeString()]);            ->whereRaw('COALESCE(acctupdatetime, acctstarttime) >= ?', [NOW() - INTERVAL 15 MINUTE');
     }
 
     public static function onlineCount(): int

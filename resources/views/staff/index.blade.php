@@ -10,92 +10,114 @@
 
 @push('styles')
 <style>
-    .staff-table-shell {
+    .staff-box-scroll {
         width: 100%;
         overflow-x: auto;
     }
-    .staff-grid-table {
+    .staff-box-table {
         width: 100%;
         border-collapse: collapse;
+        table-layout: fixed;
         margin: 0;
     }
-    .staff-grid-table thead th {
-        background-color: #1e3a5f;
-        color: #ffffff;
+    .staff-box-table > thead > tr > th {
+        background-color: #1e3a5f !important;
+        color: #ffffff !important;
         font-weight: 600;
         font-size: 0.85rem;
-        padding: 11px 14px;
-        border: 1px solid #2b4c76;
-        vertical-align: middle;
+        padding: 11px 14px !important;
+        border: 1px solid #2b4c76 !important;
+        vertical-align: middle !important;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
-    .staff-grid-table tbody td {
-        padding: 12px 14px;
-        border: 1px solid rgba(98, 105, 118, 0.22);
-        vertical-align: middle;
+    .staff-box-table > tbody > tr > td {
+        padding: 11px 14px !important;
+        border: 1px solid #cbd5e1 !important;
+        vertical-align: middle !important;
         background-color: #ffffff;
+        overflow: hidden;
     }
-    .staff-perm-col {
-        min-width: 240px;
-        max-width: 420px;
-    }
-    .staff-perm-summary {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        cursor: pointer;
-    }
-    .staff-perm-compact-text {
+    .staff-col-name { width: 14%; }
+    .staff-col-contact { width: 22%; }
+    .staff-col-perms { width: 36%; }
+    .staff-col-status { width: 12%; }
+    .staff-col-action { width: 16%; }
+
+    .staff-cell-clip {
         display: block;
+        width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        max-width: 320px;
+    }
+    .staff-perm-box {
+        width: 100%;
+        min-width: 0;
+    }
+    .staff-perm-top-text {
+        display: block;
+        width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
         font-size: 0.875rem;
+        line-height: 1.45;
         color: #1e293b;
+        text-align: center;
     }
-    .staff-perm-full-list {
-        display: none;
-        flex-wrap: wrap;
-        gap: 5px;
-        margin-top: 8px;
-    }
-    .staff-perm-box.is-open .staff-perm-full-list {
+    .staff-perm-mini-bar {
         display: flex;
+        justify-content: center;
+        margin-top: 6px;
     }
-    .staff-perm-box.is-open .staff-perm-compact-text {
-        font-weight: 600;
-    }
-    .staff-perm-toggle-btn {
-        border: 1px solid #cbd5e1;
-        background: #f8fafc;
+    .staff-mini-toggle {
+        border: 1px solid #94a3b8;
+        background-color: #f8fafc;
         color: #1e3a5f;
-        font-size: 0.75rem;
+        font-size: 0.7rem;
         font-weight: 600;
+        line-height: 1.2;
         padding: 2px 8px;
         border-radius: 4px;
-        white-space: nowrap;
         cursor: pointer;
-        flex-shrink: 0;
+        white-space: nowrap;
     }
-    .staff-perm-toggle-btn:hover {
-        background: #e2e8f0;
+    .staff-mini-toggle:hover {
+        background-color: #e2e8f0;
     }
-    .staff-action-cell-box {
+    .staff-perm-full-panel {
+        display: none;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 5px;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px dashed #cbd5e1;
+    }
+    .staff-perm-box.is-expanded .staff-perm-full-panel {
+        display: flex;
+    }
+    .staff-perm-box.is-expanded .staff-perm-top-text {
+        white-space: normal;
+        word-break: break-word;
+    }
+    .staff-action-box {
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 6px;
         flex-wrap: nowrap;
         white-space: nowrap;
+        max-width: 100%;
     }
-    .staff-action-cell-box form {
+    .staff-action-box form {
         margin: 0;
         display: inline-flex;
     }
-    .staff-action-cell-box .btn,
-    .staff-action-cell-box button {
+    .staff-action-box .btn,
+    .staff-action-box button {
         white-space: nowrap;
         flex-shrink: 0;
     }
@@ -117,15 +139,15 @@
 </div>
 
 <div class="card">
-    <div class="staff-table-shell">
-        <table class="staff-grid-table">
+    <div class="staff-box-scroll">
+        <table class="staff-box-table">
             <thead>
                 <tr>
-                    <th class="text-nowrap">Name</th>
-                    <th class="text-nowrap">Email / Phone</th>
-                    <th class="text-nowrap">Permissions</th>
-                    <th class="text-center text-nowrap">Status</th>
-                    <th class="text-center text-nowrap">Action</th>
+                    <th class="staff-col-name">Name</th>
+                    <th class="staff-col-contact">Email / Phone</th>
+                    <th class="staff-col-perms text-center">Permissions</th>
+                    <th class="staff-col-status text-center">Status</th>
+                    <th class="staff-col-action text-center">Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -133,47 +155,50 @@
                 @php
                     $perms = $s->permissions ?? [];
                     $labels = collect($perms)->map(fn ($k) => $modules[$k]['label'] ?? $k)->values();
-                    $joinedText = $labels->implode(', ');
+                    $joinedPermText = $labels->implode(', ');
                 @endphp
                 <tr>
-                    <td class="fw-bold text-nowrap">{{ $s->name }}</td>
-                    <td class="text-nowrap">
-                        <div>{{ $s->email }}</div>
+                    <td class="fw-bold text-center">
+                        <span class="staff-cell-clip" title="{{ $s->name }}">{{ $s->name }}</span>
+                    </td>
+                    <td class="text-center">
+                        <div class="staff-cell-clip" title="{{ $s->email }}">{{ $s->email }}</div>
                         @if ($s->phone)
-                            <div class="text-secondary small">{{ $s->phone }}</div>
+                            <div class="text-secondary small staff-cell-clip" title="{{ $s->phone }}">{{ $s->phone }}</div>
                         @endif
                     </td>
-                    <td class="staff-perm-col">
-                        <div class="staff-perm-box" id="staff-perm-{{ $s->id }}">
+                    <td>
+                        <div class="staff-perm-box" id="perm-box-{{ $s->id }}">
                             @if ($labels->isNotEmpty())
-                                <div class="staff-perm-summary" onclick="toggleStaffPermBox('staff-perm-{{ $s->id }}', this)">
-                                    <span class="staff-perm-compact-text" title="{{ $joinedText }}">
-                                        {{ $joinedText }}
-                                    </span>
+                                <div class="staff-perm-top-text" title="{{ $joinedPermText }}">
+                                    {{ $joinedPermText }}
+                                </div>
+                                <div class="staff-perm-mini-bar">
                                     <button
                                         type="button"
-                                        class="staff-perm-toggle-btn"
-                                        data-more="Show all ({{ $labels->count() }})"
-                                        data-less="Hide"
-                                    >Show all ({{ $labels->count() }})</button>
+                                        class="staff-mini-toggle"
+                                        data-more="More ({{ $labels->count() }})"
+                                        data-less="Less"
+                                        onclick="toggleStaffPermBox('perm-box-{{ $s->id }}', this)"
+                                    >More ({{ $labels->count() }})</button>
                                 </div>
-                                <div class="staff-perm-full-list">
+                                <div class="staff-perm-full-panel">
                                     @foreach ($labels as $lbl)
                                         <span class="badge bg-azure-lt text-nowrap">{{ $lbl }}</span>
                                     @endforeach
                                 </div>
                             @else
-                                <span class="text-secondary small text-nowrap">Dashboard only</span>
+                                <span class="text-secondary small staff-cell-clip text-center">Dashboard only</span>
                             @endif
                         </div>
                     </td>
-                    <td class="text-center text-nowrap">
-                        <span class="badge {{ $s->is_active ? 'bg-green-lt' : 'bg-red-lt' }}">
+                    <td class="text-center">
+                        <span class="badge {{ $s->is_active ? 'bg-green-lt' : 'bg-red-lt' }} text-nowrap">
                             {{ $s->is_active ? 'Active' : 'Inactive' }}
                         </span>
                     </td>
-                    <td class="text-center text-nowrap">
-                        <div class="staff-action-cell-box">
+                    <td class="text-center">
+                        <div class="staff-action-box">
                             <a href="{{ route('staff.edit', $s) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
                             <form method="POST" action="{{ route('staff.toggle', $s) }}">
                                 @csrf
@@ -200,14 +225,11 @@
 
 @push('scripts')
 <script>
-function toggleStaffPermBox(boxId, triggerEl) {
+function toggleStaffPermBox(boxId, btn) {
     const box = document.getElementById(boxId);
     if (!box) return;
-    const isOpen = box.classList.toggle('is-open');
-    const btn = triggerEl.querySelector('.staff-perm-toggle-btn');
-    if (btn) {
-        btn.textContent = isOpen ? btn.getAttribute('data-less') : btn.getAttribute('data-more');
-    }
+    const expanded = box.classList.toggle('is-expanded');
+    btn.textContent = expanded ? btn.getAttribute('data-less') : btn.getAttribute('data-more');
 }
 </script>
 @endpush

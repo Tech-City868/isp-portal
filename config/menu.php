@@ -26,6 +26,9 @@ return [
     ['label' => 'Billing', 'icon' => 'file-text', 'items' => [
         ['label' => 'Billing list', 'route' => 'invoices.index', 'match' => 'invoices.*'],
         ['label' => 'Daily bill collection', 'route' => 'payments.index', 'match' => 'payments.*'],
+        ['label' => 'Cash', 'route' => 'invoices.index', 'params' => ['billing_zone' => 'Cash'], 'match' => 'invoices.index'],
+        ['label' => 'App', 'route' => 'invoices.index', 'params' => ['billing_zone' => 'App'], 'match' => 'invoices.index'],
+        ['label' => 'Bkash/Nagad', 'route' => 'invoices.index', 'params' => ['billing_zone' => 'Bkash/Nagad'], 'match' => 'invoices.index'],
     ]],
     ['label' => 'Network', 'icon' => 'wifi', 'items' => [
         ['label' => 'Online clients', 'route' => 'online.index', 'match' => 'online.*'],

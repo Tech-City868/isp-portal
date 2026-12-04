@@ -1,6 +1,6 @@
 @php
     $menu = config('menu');
-    $isActive = fn ($i) => request()->routeIs(...(array) $i['match']) && collect($i['params'] ?? [])->every(fn ($v, $k) => request()->route($k) === $v);
+    $isActive = fn ($i) => request()->routeIs(...(array) $i['match']) && collect($i['params'] ?? [])->every(fn ($v, $k) => (request()->route($k) ?? request()->query($k)) == $v) && (!isset($i['params']['billing_zone']) ? !request()->filled('billing_zone') : true);
     $ispName = config('isp.name');
     $themeJs = file_exists(public_path('tabler-theme.min.js'));
     $overdueCount = \Illuminate\Support\Facades\Cache::remember('overdue_invoice_count', 60, fn () =>

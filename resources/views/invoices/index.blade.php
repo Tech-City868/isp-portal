@@ -123,7 +123,7 @@
                     </td>
                     <td class="text-end">{{ number_format($i->amount, 2) }}</td>
                     <td class="text-end">{{ number_format($i->paid_amount, 2) }}</td>
-                    
+
                     @php $pd = (float) ($prev[$c->id] ?? 0); $totalDue = $due + $pd; @endphp
                     <td class="text-end {{ $totalDue > 0 ? 'text-red' : '' }}">{{ $totalDue > 0 ? number_format($totalDue, 2) : '' }}@if ($pd > 0 && $due > 0)<div class="text-secondary" style="font-size:.65rem">ager due ৳{{ number_format($pd, 2) }}</div>@endif</td>
                     <td class="text-end text-green">{{ $adv > 0 ? number_format($adv, 2) : '' }}</td>
@@ -175,6 +175,159 @@
         {{ $invoices->links() }}
     </div>
 </div>
+
+<div class="mt-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div>
+        <h3 class="mb-0">Zone-wise Billing Type ({{ $month }})</h3>
+        <div class="text-secondary small">Cash, App, Bkash/Nagad hishebe alada user dekhte zone-e click koro, print ba download koro</div>
+    </div>
+    @if (!empty($billingZone))
+        <a href="{{ route('invoices.index', array_filter(request()->except(['billing_zone', 'page', 'export', 'print']))) }}" class="btn btn-sm btn-outline-secondary">
+            Show All Zones
+        </a>
+    @endif
+</div>
+
+<div class="row g-3 mt-1 mb-3">
+    @foreach ($zoneStats ?? [] as $zs)
+        @php
+            $isSelected = mb_strtolower($billingZone ?? '') === mb_strtolower($zs['key']);
+            $zoneUrl = route('invoices.index', array_merge(
+                request()->except(['page', 'export', 'print']),
+                ['billing_zone' => $zs['key'], 'month' => $month]
+            ));
+            $csvUrl = route('invoices.index', array_merge(
+                request()->except(['page', 'print']),
+                ['billing_zone' => $zs['key'], 'month' => $month, 'export' => 'csv']
+            ));
+        @endphp
+        <div class="col-12 col-md-4">
+            <div class="card {{ $isSelected ? 'border-primary shadow-sm' : '' }}">
+                <div class="card-body">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <a href="{{ $zoneUrl }}" class="h3 mb-0 text-decoration-none {{ $isSelected ? 'text-primary' : 'text-reset' }}">
+                            {{ $zs['label'] }} Bill Users
+                        </a>
+                        <span class="badge {{ $isSelected ? 'bg-primary text-white' : 'bg-blue-lt' }}">
+                            {{ number_format($zs['total_users']) }} Users
+                        </span>
+                    </div>
+                    <div class="text-secondary small mb-3">
+                        Bill: <strong>৳{{ number_format($zs['total_bill'], 0) }}</strong>
+                        &bull; Paid: <strong class="text-green">৳{{ number_format($zs['total_paid'], 0) }}</strong>
+                        &bull; Due: <strong class="text-red">৳{{ number_format($zs['total_due'], 0) }}</strong>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="{{ $zoneUrl }}" class="btn btn-sm {{ $isSelected ? 'btn-primary' : 'btn-outline-primary' }}">
+                            View Users
+                        </a>
+                        <a href="{{ $csvUrl }}" class="btn btn-sm btn-outline-success">
+                            Download CSV
+                        </a>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="printZoneBilling('{{ addslashes($zs['key']) }}')">
+                            Print
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endforeach
+</div>
+
+@if (!empty($billingZone))
+    <div class="card mt-3" id="zone-billing-report">
+        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <h3 class="card-title mb-0">{{ $billingZone }} — Users List ({{ $month }})</h3>
+                <div class="text-secondary small">Showing {{ $invoices->total() }} billing records in {{ $billingZone }}</div>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="{{ route('invoices.index', array_merge(request()->except(['page', 'print']), ['billing_zone' => $billingZone, 'month' => $month, 'export' => 'csv'])) }}" class="btn btn-sm btn-success">
+                    Download CSV
+                </a>
+                <button type="button" class="btn btn-sm btn-dark" onclick="window.print()">
+                    Print List
+                </button>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table card-table table-vcenter table-compact">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>C.Code</th>
+                        <th>PPPoE / ID</th>
+                        <th>Name</th>
+                        <th>Mobile</th>
+                        <th>Package</th>
+                        <th class="text-end">Bill</th>
+                        <th class="text-end">Paid</th>
+                        <th class="text-end">Due</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($invoices as $idx => $inv)
+                        @php
+                            $cust = $inv->customer;
+                            $rowDue = max(0, (float) $inv->amount - (float) $inv->paid_amount);
+                        @endphp
+                        <tr>
+                            <td>{{ $invoices->firstItem() + $idx }}</td>
+                            <td>{{ $cust->customer_code ?? '-' }}</td>
+                            <td class="fw-bold">{{ $cust->pppoe_username ?? '-' }}</td>
+                            <td>{{ $cust->name ?? '-' }}</td>
+                            <td>{{ $cust->phone ?? '-' }}</td>
+                            <td>{{ $cust->package->name ?? '-' }}</td>
+                            <td class="text-end">৳{{ number_format((float) $inv->amount, 2) }}</td>
+                            <td class="text-end text-green">৳{{ number_format((float) $inv->paid_amount, 2) }}</td>
+                            <td class="text-end {{ $rowDue > 0 ? 'text-red fw-bold' : '' }}">৳{{ number_format($rowDue, 2) }}</td>
+                            <td><span class="badge bg-secondary-lt">{{ ucfirst($inv->status) }}</span></td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="10" class="text-center text-secondary py-4">
+                                {{ $billingZone }} zone-e {{ $month }} masher kono bill record paoa jayni.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if ($invoices->hasPages())
+            <div class="card-footer">
+                {{ $invoices->links() }}
+            </div>
+        @endif
+    </div>
+@endif
+
+<style>
+@media print {
+    .navbar, .page-header, #filters, .btn, .pagination, .card-actions {
+        display: none !important;
+    }
+    .card {
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+}
+</style>
+
+<script>
+function printZoneBilling(zoneName) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('billing_zone', zoneName);
+    url.searchParams.set('print', '1');
+    window.location.href = url.toString();
+}
+@if (!empty($billingZone) && request()->boolean('print'))
+window.addEventListener('load', function () {
+    setTimeout(function () { window.print(); }, 250);
+});
+@endif
+</script>
+
 <script>
 (function () {
     var btn = document.getElementById('btn-print-selected');

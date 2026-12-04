@@ -511,26 +511,70 @@
 </div>
 @endsection
 
-@push('scripts')
+
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
 (function () {
-  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-  const pingUrl = @json(route('online.ping'));
-  const trafficUrl = @json(route('online.traffic'));
-  const recheckUrl = @json(route('online.recheck'));
+  const csrfToken = document.querySelector("meta[name=\"csrf-token\"]")?.getAttribute("content") || "";
+  const pingUrl = @json(route("online.ping"));
+  const trafficUrl = @json(route("online.traffic"));
+  const recheckUrl = @json(route("online.recheck"));
 
   let activeTrafficUser = null;
   let trafficTimer = null;
-  let activeTab = 'networks';
+  let activeTab = "networks";
   let selectedAsnFilter = null;
   let latestConnections = [];
   let tmChart = null;
   const chartLabels = [];
   const chartDl = [];
   const chartUl = [];
-
   let lastPingPayload = null;
+
+  function openModalById(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (window.bootstrap && typeof window.bootstrap.Modal === "function") {
+      window.bootstrap.Modal.getOrCreateInstance(el).show();
+      return;
+    }
+    el.classList.add("show");
+    el.style.display = "block";
+    el.removeAttribute("aria-hidden");
+    el.setAttribute("aria-modal", "true");
+    if (!document.getElementById("fallbackBackdrop")) {
+      const bd = document.createElement("div");
+      bd.id = "fallbackBackdrop";
+      bd.className = "modal-backdrop fade show";
+      document.body.appendChild(bd);
+    }
+  }
+
+  function closeModalById(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (window.bootstrap && typeof window.bootstrap.Modal === "function") {
+      const inst = window.bootstrap.Modal.getInstance(el);
+      if (inst) { inst.hide(); return; }
+    }
+    el.classList.remove("show");
+    el.style.display = "none";
+    el.setAttribute("aria-hidden", "true");
+    document.getElementById("fallbackBackdrop")?.remove();
+  }
+
+  document.querySelectorAll("[data-bs-dismiss=\"modal\"]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const modal = btn.closest(".modal");
+      if (modal && modal.id) {
+        closeModalById(modal.id);
+        if (modal.id === "trafficModal") {
+          stopTrafficLoop();
+          activeTrafficUser = null;
+        }
+      }
+    });
+  });
 
   function fmtRate(kbps) {
     const valKbps = Number(kbps || 0);
@@ -549,35 +593,34 @@
   }
 
   function escapeHtml(str) {
-    return String(str ?? '').replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    return String(str ?? "").replace(/[&<>"']/g, m => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "\x27": "&#39;"
     }[m]));
   }
 
   function ensureChart() {
-    const canvas = document.getElementById('tmChart');
-    if (!canvas || typeof Chart === 'undefined') return;
-    if (tmChart) return;
-    tmChart = new Chart(canvas.getContext('2d'), {
-      type: 'line',
+    const canvas = document.getElementById("tmChart");
+    if (!canvas || typeof Chart === "undefined" || tmChart) return;
+    tmChart = new Chart(canvas.getContext("2d"), {
+      type: "line",
       data: {
         labels: chartLabels,
         datasets: [
           {
-            label: 'Download (Kbps)',
+            label: "Download (Kbps)",
             data: chartDl,
-            borderColor: '#4f46e5',
-            backgroundColor: 'rgba(79, 70, 229, 0.12)',
+            borderColor: "#4f46e5",
+            backgroundColor: "rgba(79, 70, 229, 0.12)",
             borderWidth: 2,
             tension: 0.3,
             fill: true,
             pointRadius: 1.5,
           },
           {
-            label: 'Upload (Kbps)',
+            label: "Upload (Kbps)",
             data: chartUl,
-            borderColor: '#f43f5e',
-            backgroundColor: 'rgba(244, 63, 94, 0.08)',
+            borderColor: "#f43f5e",
+            backgroundColor: "rgba(244, 63, 94, 0.08)",
             borderWidth: 2,
             tension: 0.3,
             fill: true,
@@ -588,34 +631,32 @@
       options: {
         responsive: true,
         animation: false,
-        scales: {
-          y: { beginAtZero: true }
-        }
+        scales: { y: { beginAtZero: true } }
       }
     });
   }
 
   function renderBreakdown() {
-    const thead = document.getElementById('tmThead');
-    const tbody = document.getElementById('tmTbody');
-    const copyLabel = document.getElementById('tmCopyLabel');
-    const badge = document.getElementById('tmAsnFilterBadge');
+    const thead = document.getElementById("tmThead");
+    const tbody = document.getElementById("tmTbody");
+    const copyLabel = document.getElementById("tmCopyLabel");
+    const badge = document.getElementById("tmAsnFilterBadge");
 
     if (selectedAsnFilter) {
-      badge.classList.remove('d-none');
+      badge.classList.remove("d-none");
       badge.innerHTML = `Filtered: <strong>${escapeHtml(selectedAsnFilter)}</strong> <a href="#" id="clearAsnFilterBtn" class="text-dark ms-1 text-decoration-none">×</a>`;
-      document.getElementById('clearAsnFilterBtn')?.addEventListener('click', (e) => {
+      document.getElementById("clearAsnFilterBtn")?.addEventListener("click", (e) => {
         e.preventDefault();
         selectedAsnFilter = null;
         renderBreakdown();
       });
     } else {
-      badge.classList.add('d-none');
-      badge.textContent = '';
+      badge.classList.add("d-none");
+      badge.textContent = "";
     }
 
-    if (activeTab === 'networks') {
-      copyLabel.textContent = 'Copy ASNs';
+    if (activeTab === "networks") {
+      copyLabel.textContent = "Copy ASNs";
       thead.innerHTML = `
         <tr>
           <th style="width:45px;">#</th>
@@ -626,7 +667,6 @@
           <th>Share</th>
         </tr>
       `;
-
       const rows = selectedAsnFilter
         ? latestConnections.filter(c => c.as_number === selectedAsnFilter)
         : latestConnections;
@@ -645,25 +685,15 @@
             <td>
               <span class="asn-badge">${escapeHtml(c.as_number)}</span>
               <span class="fw-semibold">${escapeHtml(c.network)}</span>
-              <span class="region-tag">${escapeHtml(c.region || '')}</span>
+              <span class="region-tag">${escapeHtml(c.region || "")}</span>
             </td>
             <td>
               <button type="button" class="ip-count-btn btn-inspect-as-ips" data-asn="${escapeHtml(c.as_number)}">
-                &gt; ${ipCnt} ${ipCnt === 1 ? 'IP' : 'IPs'}
+                &gt; ${ipCnt} ${ipCnt === 1 ? "IP" : "IPs"}
               </button>
             </td>
-            <td>
-              <span class="rate-cell">
-                <span class="rate-bar-dl"></span>
-                <span>${fmtRate(c.download_kbps)}</span>
-              </span>
-            </td>
-            <td>
-              <span class="rate-cell">
-                <span class="rate-bar-ul"></span>
-                <span>${fmtRate(c.upload_kbps)}</span>
-              </span>
-            </td>
+            <td><span class="rate-cell"><span class="rate-bar-dl"></span><span>${fmtRate(c.download_kbps)}</span></span></td>
+            <td><span class="rate-cell"><span class="rate-bar-ul"></span><span>${fmtRate(c.upload_kbps)}</span></span></td>
             <td>
               <span class="share-wrap">
                 <span class="share-bar-bg"><span class="share-bar-fill" style="width:${Math.min(100, Math.max(0, share))}%;"></span></span>
@@ -672,33 +702,33 @@
             </td>
           </tr>
         `;
-      }).join('');
+      }).join("");
 
-      tbody.querySelectorAll('.btn-inspect-as-ips').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const asn = btn.getAttribute('data-asn');
+      tbody.querySelectorAll(".btn-inspect-as-ips").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const asn = btn.getAttribute("data-asn");
           const found = latestConnections.find(x => x.as_number === asn);
-          const drawer = document.getElementById('tmIpDrawer');
+          const drawer = document.getElementById("tmIpDrawer");
           const ips = found?.ips || [];
-          drawer.classList.remove('d-none');
+          drawer.classList.remove("d-none");
           drawer.innerHTML = `
             <div class="d-flex justify-content-between align-items-center mb-1">
-              <strong>${escapeHtml(asn)} — ${escapeHtml(found?.network || '')} (${ips.length} IPs)</strong>
+              <strong>${escapeHtml(asn)} — ${escapeHtml(found?.network || "")} (${ips.length} IPs)</strong>
               <button type="button" class="btn btn-sm btn-link p-0" id="jumpToIpsTabBtn">Open in IPs tab →</button>
             </div>
             <div class="d-flex flex-wrap gap-1">
-              ${ips.map(ip => `<code class="px-2 py-1 bg-white border rounded">${escapeHtml(ip)}</code>`).join('')}
+              ${ips.map(ip => `<code class="px-2 py-1 bg-white border rounded">${escapeHtml(ip)}</code>`).join("")}
             </div>
           `;
-          document.getElementById('jumpToIpsTabBtn')?.addEventListener('click', (e) => {
+          document.getElementById("jumpToIpsTabBtn")?.addEventListener("click", (e) => {
             e.preventDefault();
             selectedAsnFilter = asn;
-            switchTab('ips');
+            switchTab("ips");
           });
         });
       });
     } else {
-      copyLabel.textContent = 'Copy IPs';
+      copyLabel.textContent = "Copy IPs";
       thead.innerHTML = `
         <tr>
           <th style="width:45px;">#</th>
@@ -709,7 +739,6 @@
           <th>Peak Upload</th>
         </tr>
       `;
-
       const flatIps = [];
       latestConnections.forEach(c => {
         if (selectedAsnFilter && c.as_number !== selectedAsnFilter) return;
@@ -740,30 +769,20 @@
           <td>
             <span class="asn-badge">${escapeHtml(item.as_number)}</span>
             <span>${escapeHtml(item.network)}</span>
-            <span class="region-tag">${escapeHtml(item.region || '')}</span>
+            <span class="region-tag">${escapeHtml(item.region || "")}</span>
           </td>
-          <td><code>${escapeHtml(item.bgp_prefix || '-')}</code></td>
-          <td>
-            <span class="rate-cell">
-              <span class="rate-bar-dl"></span>
-              <span>${fmtRate(item.download_kbps)}</span>
-            </span>
-          </td>
-          <td>
-            <span class="rate-cell">
-              <span class="rate-bar-ul"></span>
-              <span>${fmtRate(item.upload_kbps)}</span>
-            </span>
-          </td>
+          <td><code>${escapeHtml(item.bgp_prefix || "-")}</code></td>
+          <td><span class="rate-cell"><span class="rate-bar-dl"></span><span>${fmtRate(item.download_kbps)}</span></span></td>
+          <td><span class="rate-cell"><span class="rate-bar-ul"></span><span>${fmtRate(item.upload_kbps)}</span></span></td>
         </tr>
-      `).join('');
+      `).join("");
     }
   }
 
   function switchTab(tab) {
     activeTab = tab;
-    document.getElementById('tabNetworksBtn').classList.toggle('active', tab === 'networks');
-    document.getElementById('tabIpsBtn').classList.toggle('active', tab === 'ips');
+    document.getElementById("tabNetworksBtn").classList.toggle("active", tab === "networks");
+    document.getElementById("tabIpsBtn").classList.toggle("active", tab === "ips");
     renderBreakdown();
   }
 
@@ -771,19 +790,19 @@
     if (!activeTrafficUser) return;
     try {
       const res = await fetch(`${trafficUrl}?username=${encodeURIComponent(activeTrafficUser)}`, {
-        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        headers: { "X-Requested-With": "XMLHttpRequest" }
       });
       const json = await res.json();
       if (!json.success || !json.data) return;
       const d = json.data;
 
-      document.getElementById('tmTitle').textContent = `Live Traffic — ${d.client_name} (${d.username})`;
-      document.getElementById('tmSubtitle').textContent = `IP: ${d.ip_address || '-'} · Router: ${d.router || '-'} · Interface: ${d.interface || '-'}`;
-      document.getElementById('tmCurDl').textContent = fmtRate(d.sample?.download_kbps ?? d.peak_download_kbps);
-      document.getElementById('tmCurUl').textContent = fmtRate(d.sample?.upload_kbps ?? d.peak_upload_kbps);
-      document.getElementById('tmTotDl').textContent = fmtBytes(d.download_bytes);
-      document.getElementById('tmTotUl').textContent = fmtBytes(d.upload_bytes);
-      document.getElementById('tmUpdatedAt').textContent = `● Updated ${d.sample?.time || new Date().toLocaleTimeString()}`;
+      document.getElementById("tmTitle").textContent = `Live Traffic — ${d.client_name} (${d.username})`;
+      document.getElementById("tmSubtitle").textContent = `IP: ${d.ip_address || "-"} · Router: ${d.router || "-"} · Interface: ${d.interface || "-"}`;
+      document.getElementById("tmCurDl").textContent = fmtRate(d.sample?.download_kbps ?? d.peak_download_kbps);
+      document.getElementById("tmCurUl").textContent = fmtRate(d.sample?.upload_kbps ?? d.peak_upload_kbps);
+      document.getElementById("tmTotDl").textContent = fmtBytes(d.download_bytes);
+      document.getElementById("tmTotUl").textContent = fmtBytes(d.upload_bytes);
+      document.getElementById("tmUpdatedAt").textContent = `● Updated ${d.sample?.time || new Date().toLocaleTimeString()}`;
 
       const tLabel = d.sample?.time || new Date().toLocaleTimeString();
       chartLabels.push(tLabel);
@@ -807,7 +826,7 @@
   function startTrafficLoop() {
     stopTrafficLoop();
     fetchTrafficSample();
-    if (document.getElementById('tmAutoRefresh').checked) {
+    if (document.getElementById("tmAutoRefresh").checked) {
       trafficTimer = setInterval(fetchTrafficSample, 3000);
     }
   }
@@ -819,75 +838,67 @@
     }
   }
 
-  document.querySelectorAll('.btn-traffic-inspect').forEach(btn => {
-    btn.addEventListener('click', () => {
-      activeTrafficUser = btn.getAttribute('data-username');
+  document.querySelectorAll(".btn-traffic-inspect").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeTrafficUser = btn.getAttribute("data-username");
       selectedAsnFilter = null;
-      document.getElementById('tmIpDrawer').classList.add('d-none');
+      document.getElementById("tmIpDrawer").classList.add("d-none");
       chartLabels.length = 0;
       chartDl.length = 0;
       chartUl.length = 0;
-      const modal = new bootstrap.Modal(document.getElementById('trafficModal'));
-      modal.show();
+      openModalById("trafficModal");
       startTrafficLoop();
     });
   });
 
-  document.getElementById('trafficModal').addEventListener('hidden.bs.modal', () => {
-    stopTrafficLoop();
-    activeTrafficUser = null;
-  });
-
-  document.getElementById('tabNetworksBtn').addEventListener('click', () => switchTab('networks'));
-  document.getElementById('tabIpsBtn').addEventListener('click', () => switchTab('ips'));
-  document.getElementById('tmManualRefreshBtn').addEventListener('click', fetchTrafficSample);
-  document.getElementById('tmAutoRefresh').addEventListener('change', () => {
-    if (document.getElementById('tmAutoRefresh').checked) {
+  document.getElementById("tabNetworksBtn").addEventListener("click", () => switchTab("networks"));
+  document.getElementById("tabIpsBtn").addEventListener("click", () => switchTab("ips"));
+  document.getElementById("tmManualRefreshBtn").addEventListener("click", fetchTrafficSample);
+  document.getElementById("tmAutoRefresh").addEventListener("change", () => {
+    if (document.getElementById("tmAutoRefresh").checked) {
       startTrafficLoop();
     } else {
       stopTrafficLoop();
     }
   });
 
-  document.getElementById('tmCopyBtn').addEventListener('click', async () => {
-    let text = '';
-    if (activeTab === 'networks') {
-      text = latestConnections.map(c => `${c.as_number} - ${c.network}`).join('\n');
+  document.getElementById("tmCopyBtn").addEventListener("click", async () => {
+    let text = "";
+    if (activeTab === "networks") {
+      text = latestConnections.map(c => `${c.as_number} - ${c.network}`).join("\n");
     } else {
       const ips = [];
       latestConnections.forEach(c => {
         if (Array.isArray(c.ips)) c.ips.forEach(ip => ips.push(ip));
       });
-      text = [...new Set(ips)].join('\n');
+      text = [...new Set(ips)].join("\n");
     }
     try {
       await navigator.clipboard.writeText(text);
-      const lbl = document.getElementById('tmCopyLabel');
+      const lbl = document.getElementById("tmCopyLabel");
       const prev = lbl.textContent;
-      lbl.textContent = 'Copied!';
+      lbl.textContent = "Copied!";
       setTimeout(() => { lbl.textContent = prev; }, 1200);
     } catch (_) {}
   });
 
   async function runPing(payload) {
     lastPingPayload = payload;
-    document.getElementById('pmTitle').textContent = `MikroTik Ping — ${payload.client} (${payload.host})`;
-    document.getElementById('pmSubtitle').textContent = `Router: ${payload.server || 'Auto'} · Pinging...`;
-    document.getElementById('pmStats').textContent = 'Sending 20 ICMP probes via MikroTik API...';
-    document.getElementById('pmBars').innerHTML = '';
-    document.getElementById('pmSamples').textContent = '-';
+    document.getElementById("pmTitle").textContent = `MikroTik Ping — ${payload.client} (${payload.host})`;
+    document.getElementById("pmSubtitle").textContent = `Router: ${payload.server || "Auto"} · Pinging...`;
+    document.getElementById("pmStats").textContent = "Sending 20 ICMP probes via MikroTik API...";
+    document.getElementById("pmBars").innerHTML = "";
+    document.getElementById("pmSamples").textContent = "-";
 
-    const modalEl = document.getElementById('pingModal');
-    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-    modal.show();
+    openModalById("pingModal");
 
     try {
       const res = await fetch(pingUrl, {
-        method: 'POST',
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': csrfToken,
-          'X-Requested-With': 'XMLHttpRequest'
+          "Content-Type": "application/json",
+          "X-CSRF-TOKEN": csrfToken,
+          "X-Requested-With": "XMLHttpRequest"
         },
         body: JSON.stringify({ ...payload, count: 20 })
       });
@@ -896,61 +907,61 @@
       const samples = Array.isArray(d.samples) ? d.samples : [];
       const maxVal = Math.max(10, ...samples.filter(x => x !== null && x !== undefined));
 
-      document.getElementById('pmSubtitle').textContent = `Router: ${d.server || payload.server || '-'} · Source: ${d.source || 'mikrotik'}`;
-      document.getElementById('pmStats').innerHTML =
-        `Sent: <strong>${d.sent ?? 0}</strong> · Received: <strong>${d.received ?? 0}</strong> · Loss: <strong>${d.packet_loss_pct ?? 100}%</strong> · Avg RTT: <strong>${d.avg_rtt_ms ?? '-'} ms</strong> (Min ${d.min_rtt_ms ?? '-'} / Max ${d.max_rtt_ms ?? '-'})`;
+      document.getElementById("pmSubtitle").textContent = `Router: ${d.server || payload.server || "-"} · Source: ${d.source || "mikrotik"}`;
+      document.getElementById("pmStats").innerHTML =
+        `Sent: <strong>${d.sent ?? 0}</strong> · Received: <strong>${d.received ?? 0}</strong> · Loss: <strong>${d.packet_loss_pct ?? 100}%</strong> · Avg RTT: <strong>${d.avg_rtt_ms ?? "-"} ms</strong> (Min ${d.min_rtt_ms ?? "-"} / Max ${d.max_rtt_ms ?? "-"})`;
 
-      document.getElementById('pmBars').innerHTML = samples.map(v => {
+      document.getElementById("pmBars").innerHTML = samples.map(v => {
         if (v === null || v === undefined) {
           return `<div class="ping-bar loss" title="Timeout"></div>`;
         }
         const pct = Math.max(12, Math.min(100, Math.round((Number(v) / maxVal) * 100)));
         return `<div class="ping-bar" style="height:${pct}%;" title="${v} ms"></div>`;
-      }).join('');
+      }).join("");
 
-      document.getElementById('pmSamples').textContent = samples.map((v, i) => `#${i + 1}: ${v === null || v === undefined ? 'timeout' : v + 'ms'}`).join(' | ');
+      document.getElementById("pmSamples").textContent = samples.map((v, i) => `#${i + 1}: ${v === null || v === undefined ? "timeout" : v + "ms"}`).join(" | ");
     } catch (e) {
-      document.getElementById('pmStats').textContent = 'Ping failed: ' + e.message;
+      document.getElementById("pmStats").textContent = "Ping failed: " + e.message;
     }
   }
 
-  document.querySelectorAll('.btn-ping-inspect').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const host = btn.getAttribute('data-ip');
+  document.querySelectorAll(".btn-ping-inspect").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const host = btn.getAttribute("data-ip");
       if (!host) {
-        alert('No IP address assigned to this session.');
+        alert("No IP address assigned to this session.");
         return;
       }
       runPing({
         host,
-        client: btn.getAttribute('data-client'),
-        server: btn.getAttribute('data-router')
+        client: btn.getAttribute("data-client"),
+        server: btn.getAttribute("data-router")
       });
     });
   });
 
-  document.getElementById('pmRunAgainBtn').addEventListener('click', () => {
+  document.getElementById("pmRunAgainBtn").addEventListener("click", () => {
     if (lastPingPayload) runPing(lastPingPayload);
   });
 
-  document.querySelectorAll('.btn-recheck-row').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const username = btn.getAttribute('data-username');
-      const tr = btn.closest('tr');
+  document.querySelectorAll(".btn-recheck-row").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const username = btn.getAttribute("data-username");
+      const tr = btn.closest("tr");
       btn.disabled = true;
       try {
         const res = await fetch(recheckUrl, {
-          method: 'POST',
+          method: "POST",
           headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-TOKEN': csrfToken,
-            'X-Requested-With': 'XMLHttpRequest'
+            "Content-Type": "application/json",
+            "X-CSRF-TOKEN": csrfToken,
+            "X-Requested-With": "XMLHttpRequest"
           },
           body: JSON.stringify({ username })
         });
         const json = await res.json();
         if (!json.online && tr) {
-          tr.classList.add('table-warning');
+          tr.classList.add("table-warning");
         }
       } finally {
         btn.disabled = false;
@@ -959,4 +970,4 @@
   });
 })();
 </script>
-@endpush
+@endsection

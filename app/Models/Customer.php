@@ -5,9 +5,14 @@ namespace App\Models;
 use App\Services\ResellerBilling;
 use App\Services\RouterSync;
 use Illuminate\Database\Eloquent\Model;
+use Laravel\Sanctum\HasApiTokens;
 
 class Customer extends Model
 {
+    use HasApiTokens;
+
+    protected $hidden = ['portal_password', 'pppoe_password'];
+
     protected $fillable = [
         'customer_code', 'name', 'phone', 'email', 'address',
         'pppoe_username', 'pppoe_password', 'package_id', 'reseller_id', 'router',

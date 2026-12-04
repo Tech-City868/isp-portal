@@ -208,9 +208,11 @@ class CustomerController extends Controller
     public function portalPassword(Customer $customer)
     {
         $pw = (string) random_int(100000, 999999);
-        $customer->forceFill(['portal_password' => Hash::make($pw)])->save();
+        $customer->forceFill(['portal_password' => Hash::make($pw), 'must_change_password' => true])->save();
+        $customer->tokens()->delete();
+        \Illuminate\Support\Facades\DB::table('app_devices')->where('customer_id', $customer->id)->delete();
 
-        return back()->with('success', "Portal password: {$pw} ({$customer->name}). Eta ekhon-i customer ke dao, abar dekhano jabe na.");
+        return back()->with('success', "App/portal login: Code {$customer->customer_code} · Password {$pw} ({$customer->name}). Eta ekhon-i customer ke dao, abar dekhano jabe na.");
     }
 
     public function toggle(Customer $customer)

@@ -378,39 +378,42 @@ class OnlineController extends Controller
             return null;
         }
 
+        $servers = DB::table('mikrotik_servers')
+            ->where('is_active', 1)
+            ->orderBy('id')
+            ->get();
+
+        if ($servers->isEmpty()) {
+            return null;
+        }
+
         if ($nasIp !== '') {
-            $direct = DB::table('mikrotik_servers')
-                ->where('is_active', 1)
-                ->where('ip', $nasIp)
-                ->first();
-            if ($direct) {
-                return $direct;
+            foreach ($servers as$srv) {
+                if ((string) $srv->ip ===$nasIp) {
+                    return $srv;
+                }
             }
 
             if (Schema::hasTable('nas')) {
-                $nas = DB::table('nas')->where('nasname', $nasIp)->first();
+                $nas = DB::table('nas')->where('nasname',$nasIp)->first();
                 if ($nas && ! empty($nas->shortname)) {
-                    $byName = DB::table('mikrotik_servers')
-                        ->where('is_active', 1)
-                        ->where('name', $nas->shortname)
-                        ->first();
-                    if ($byName) {
-                        return $byName;
+                    foreach ($servers as$srv) {
+                        if ((string) $srv->name === (string)$nas->shortname) {
+                            return $srv;
+                        }
                     }
                 }
             }
         }
 
-        return DB::table('mikrotik_servers')
-            ->where('is_active', 1)
-            ->orderBy('id')
-            ->first();
+        return $servers->firstWhere('ip', '103.166.24.17') ?? $servers->first();
     }
 
-    private function buildAsConnections(array $conns, float $dlKbps, float $ulKbps): array
+    private function buildAsConnections(array $conns, float $dlKbps, float$ulKbps): array
     {
-        $grouped = [];
-        foreach (array_slice($conns, 0, 60) as $c) {
+        $grouped = [];$ipItems = [];
+
+        foreach (array_slice($conns, 0, 80) as$c) {
             $dst = explode(':', (string) ($c['dst-address'] ?? ''))[0];
             if (
                 $dst === '' ||
@@ -421,11 +424,28 @@ class OnlineController extends Controller
                 continue;
             }
 
-            $prefix = preg_replace('/\.\d+$/', '.0/24', $dst);
-            [$asn, $org, $region] = $this->lookupAsnInfo($dst, $prefix);
+            $prefix = preg_replace('/\.\d+$/', '.0/24',$dst);
+            [$asn,$org, $region] =$this->lookupAsnInfo($dst,$prefix);
 
             $origBytes = (float) ($c['orig-bytes'] ?? 0);
             $replBytes = (float) ($c['repl-bytes'] ?? 0);
+            $wDl = max($replBytes, 1.0);
+            $wUl = max($origBytes, 1.0);
+
+            if (! isset($ipItems[$dst])) {
+                $ipItems[$dst] = [
+                    'ip' => $dst,
+                    'as_number' => $asn,
+                    'network' => $org,
+                    'region' => $region,
+                    'bgp_prefix' => $prefix,
+                    'weight_dl' => $wDl,
+                    'weight_ul' => $wUl,
+                ];
+            } else {
+                $ipItems[$dst]['weight_dl'] +=$wDl;
+                $ipItems[$dst]['weight_ul'] +=$wUl;
+            }
 
             if (! isset($grouped[$asn])) {
                 $grouped[$asn] = [
@@ -435,15 +455,15 @@ class OnlineController extends Controller
                     'remote_ip' => $dst,
                     'bgp_prefix' => $prefix,
                     'ips' => [$dst],
-                    'weight_dl' => max($replBytes, 1.0),
-                    'weight_ul' => max($origBytes, 1.0),
+                    'ip_rates' => [],
+                    'weight_dl' => $wDl,
+                    'weight_ul' => $wUl,
                 ];
             } else {
-                if (! in_array($dst, $grouped[$asn]['ips'], true)) {
-                    $grouped[$asn]['ips'][] = $dst;
+                if (! in_array($dst,$grouped[$asn]['ips'], true)) {$grouped[$asn]['ips'][] =$dst;
                 }
-                $grouped[$asn]['weight_dl'] += max($replBytes, 1.0);
-                $grouped[$asn]['weight_ul'] += max($origBytes, 1.0);
+                $grouped[$asn]['weight_dl'] +=$wDl;
+                $grouped[$asn]['weight_ul'] +=$wUl;
             }
         }
 
@@ -454,8 +474,26 @@ class OnlineController extends Controller
         $totalWeightDl = max(array_sum(array_column($grouped, 'weight_dl')), 1.0);
         $totalWeightUl = max(array_sum(array_column($grouped, 'weight_ul')), 1.0);
 
+        $ipRateMap = [];
+        foreach ($ipItems as $ip =>$item) {
+            $ipRateMap[$ip] = [
+                'ip' => $ip,
+                'as_number' => $item['as_number'],
+                'network' => $item['network'],
+                'region' => $item['region'],
+                'bgp_prefix' => $item['bgp_prefix'],
+                'download_kbps' => round(($item['weight_dl'] /$totalWeightDl) * $dlKbps, 3), 'upload_kbps' => round(($item['weight_ul'] / $totalWeightUl) *$ulKbps, 3),
+            ];
+        }
+
         $out = [];
-        foreach ($grouped as $g) {
+        foreach ($grouped as $g) {$asIpDetails = [];
+            foreach ($g['ips'] as$ip) {
+                if (isset($ipRateMap[$ip])) {$asIpDetails[] = $ipRateMap[$ip];
+                }
+            }
+            usort($asIpDetails, fn ($a,$b) => ($b['download_kbps'] +$b['upload_kbps']) <=> ($a['download_kbps'] +$a['upload_kbps']));
+
             $out[] = [
                 'as_number' => $g['as_number'],
                 'network' => $g['network'],
@@ -464,34 +502,32 @@ class OnlineController extends Controller
                 'bgp_prefix' => $g['bgp_prefix'],
                 'ip_count' => count($g['ips']),
                 'ips' => $g['ips'],
-                'download_kbps' => round(($g['weight_dl'] / $totalWeightDl) * $dlKbps, 2),
-                'upload_kbps' => round(($g['weight_ul'] / $totalWeightUl) * $ulKbps, 2),
+                'ip_details' => $asIpDetails,
+                'download_kbps' => round(($g['weight_dl'] /$totalWeightDl) * $dlKbps, 3), 'upload_kbps' => round(($g['weight_ul'] / $totalWeightUl) *$ulKbps, 3),
             ];
         }
 
-        usort($out, fn ($a, $b) => ($b['download_kbps'] + $b['upload_kbps']) <=> ($a['download_kbps'] + $a['upload_kbps']));
-        return array_slice($out, 0, 10);
+        usort($out, fn ($a,$b) => ($b['download_kbps'] +$b['upload_kbps']) <=> ($a['download_kbps'] +$a['upload_kbps']));
+        return array_slice($out, 0, 12);
     }
 
-    private function lookupAsnInfo(string $ip, string $prefix): array
+    private function lookupAsnInfo(string $ip, string$prefix): array
     {
-        return Cache::remember('asn_meta_' . $prefix, now()->addHours(12), function () use ($ip, $prefix) {
-            $ctx = stream_context_create(['http' => ['timeout' => 1.5]]);
-            $raw = @file_get_contents('http://ip-api.com/json/' . urlencode($ip) . '?fields=status,as,org,countryCode', false, $ctx);
+        return Cache::remember('asn_meta_' . $prefix, now()->addHours(12), function () use ($ip,$prefix) {
+            $ctx = stream_context_create(['http' => ['timeout' => 1.5]]);$raw = @file_get_contents('http://ip-api.com/json/' . urlencode($ip) . '?fields=status,as,org,countryCode', false,$ctx);
             if ($raw) {
                 $j = json_decode($raw, true);
                 if (($j['status'] ?? '') === 'success' && ! empty($j['as'])) {
-                    if (preg_match('/^(AS\d+)\s*(.*)$/', (string) $j['as'], $m)) {
+                    if (preg_match('/^(AS\d+)\s*(.*)$/', (string) $j['as'],$m)) {
                         return [
                             $m[1],
-                            trim($m[2]) !== '' ? trim($m[2]) : ($j['org'] ?? $m[1]),
-                            $j['countryCode'] ?? 'NET',
+                            trim($m[2]) !== '' ? trim($m[2]) : ($j['org'] ?? $m[1]),$j['countryCode'] ?? 'NET',
                         ];
                     }
                 }
             }
-            $fallbackAsn = 'AS' . substr(sprintf('%u', crc32($prefix)), 0, 5);
-            return [$fallbackAsn, 'External Network (' . $prefix . ')', 'NET'];
+            $fallbackAsn = 'AS' . substr(sprintf('\%u', crc32($prefix)), 0, 5);
+            return [$fallbackAsn, 'External Network (' .$prefix . ')', 'NET'];
         });
     }
 }

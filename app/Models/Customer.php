@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\ResellerBilling;
 use App\Services\RouterSync;
+use Illuminate\Auth\Authenticatable as AuthenticatableTrait;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Laravel\Sanctum\HasApiTokens;
 

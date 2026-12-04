@@ -51,9 +51,9 @@
 <div class="card mb-3">
     <div class="card-header">
         <h3 class="card-title">Filter</h3>
-        <div class="card-actions"><button class="btn btn-sm btn-navy" type="button" data-bs-toggle="collapse" data-bs-target="#filters">Show / Hide</button></div>
+        <div class="card-actions"><button class="btn btn-sm btn-navy" type="button" data-bs-toggle="collapse" data-bs-target="#filters" aria-expanded="false" aria-controls="filters">Show / Hide</button></div>
     </div>
-    <div class="collapse show" id="filters"><div class="card-body">
+    <div class="collapse" id="filters"><div class="card-body">
         @include('partials.filters', ['mode' => 'billing'])
     </div></div>
 </div>

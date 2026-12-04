@@ -58,125 +58,6 @@
     </div></div>
 </div>
 
-@include('partials.bulkbar', ['actions' => $actions, 'source' => 'billing', 'total' => $invoices->total()])
-
-<div class="card">
-    <div class="table-responsive">
-        <table class="table card-table table-vcenter table-compact">
-            <thead><tr>
-                <th style="width:28px"><input type="checkbox" id="check-all" class="form-check-input" aria-label="Select all"></th>
-                <th>C.Code</th><th>ID/IP</th><th>Cus. Name</th><th>Mobile number</th><th>Zone</th><th>Cus. Type</th><th>Conn. Type</th>
-                <th>R.Address</th><th>Package</th><th>Speed</th><th>Ex.Date</th>
-                <th class="text-end">M.Bill</th><th class="text-end">Received</th>
-                <th class="text-end">Balance due</th><th class="text-end">Advance</th><th>Payment date</th>
-                <th>Server</th><th>M.Status</th><th>B.Status</th><th>Action</th>
-            </tr></thead>
-            <tbody>
-            @forelse ($invoices as $i)
-                @php
-                    $c = $i->customer;
-                    $due = $i->due;
-                    $adv = max(0, (float) $i->paid_amount - (float) $i->amount);
-                    $isOnline = in_array($c->pppoe_username, $online, true);
-                    $expired = $c->expiry_date && $c->expiry_date->isPast() && $c->status === 'active';
-                    $info = 'Address: ' . ($c->address ?: '-') . "\nEmail: " . ($c->email ?: '-')
-                        . "\nPackage price: ৳" . number_format($c->package->price ?? 0)
-                        . ($c->is_vip ? "\nVIP client" : '') . ($c->is_waiver ? "\nWaiver client" : '');
-                    $b = ['paid' => 'bg-green', 'partial' => 'bg-yellow', 'unpaid' => 'bg-red'][$i->status] ?? 'bg-secondary';
-                @endphp
-                <tr>
-                    <td><input type="checkbox" name="ids[]" value="{{ $i->id }}" form="bulk-form" class="form-check-input row-check"></td>
-                    <td class="text-secondary">{{ $c->customer_code }}@if ($c->is_vip)<span class="badge bg-yellow-lt ms-1">VIP</span>@endif</td>
-                    <td>
-                        <div class="fw-bold">{{ $c->pppoe_username }}</div>
-                        <div class="d-flex align-items-center gap-2">
-                            <form method="POST" action="{{ route('customers.sync', $c) }}" class="d-inline">
-                                @csrf<button class="btn btn-link p-0 text-azure" title="RADIUS e sync koro"><x-icon name="refresh" /></button>
-                            </form>
-                            <span class="status-dot {{ $isOnline ? 'status-dot-animated bg-green' : 'bg-secondary' }}" title="{{ $isOnline ? 'Online' : 'Offline' }}"></span>
-                        </div>
-                    </td>
-                    <td>
-                        <div class="fw-bold">{{ $c->name }}</div>
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="text-azure" title="{{ $info }}"><x-icon name="info" /></span>
-                            <a href="{{ route('customers.edit', $c) }}" class="text-azure" title="Edit client"><x-icon name="edit" /></a>
-                        </div>
-                    </td>
-                    <td>{{ $c->phone }} <a href="{{ route('customers.edit', $c) }}" class="text-azure" title="Edit"><x-icon name="edit" /></a></td>
-                    <td>{{ $c->zone->name ?? '-' }}</td>
-                    <td>{{ $c->clientType->name ?? '-' }}</td>
-                    <td>{{ $c->connectionType->name ?? '-' }}</td>
-                    <td>{{ $c->r_address ?: '' }}</td>
-                    <td>{{ $c->package->name ?? '-' }}</td>
-                    <td>{{ $c->package ? $c->package->download_mbps . ' Mbps' : '-' }}</td>
-                    <td>
-                        <form method="POST" action="{{ route('invoices.extend', $i) }}" class="d-inline-flex align-items-center gap-1 position-relative">
-                            @csrf
-                            <span class="{{ $i->due_date->isPast() && $i->status !== 'paid' ? 'text-red fw-bold' : '' }}" title="Bill due date: {{ $i->due_date->format('d M Y') }}">{{ $i->due_date->format('d') }}</span>
-                            @if (in_array($i->status, ['unpaid', 'partial'], true))
-                                <input type="date" name="date" class="expiry-picker" min="{{ today()->addDay()->toDateString() }}" tabindex="-1" aria-label="Bill time extend" onchange="this.form.submit()">
-                                <button type="button" class="btn btn-sm btn-icon btn-outline-secondary" title="Bill time extend (notun due date)"
-                                        onclick="var d=this.previousElementSibling; if (d.showPicker) { d.showPicker(); } else { d.click(); }"><x-icon name="calendar" /></button>
-                            @endif
-                        </form>
-                    </td>
-                    <td class="text-end">{{ number_format($i->amount, 2) }}</td>
-                    <td class="text-end">{{ number_format($i->paid_amount, 2) }}</td>
-
-                    @php $pd = (float) ($prev[$c->id] ?? 0); $totalDue = $due + $pd; @endphp
-                    <td class="text-end {{ $totalDue > 0 ? 'text-red' : '' }}">{{ $totalDue > 0 ? number_format($totalDue, 2) : '' }}@if ($pd > 0 && $due > 0)<div class="text-secondary" style="font-size:.65rem">ager due ৳{{ number_format($pd, 2) }}</div>@endif</td>
-                    <td class="text-end text-green">{{ $adv > 0 ? number_format($adv, 2) : '' }}</td>
-                    <td>{{ $i->payments_max_paid_at ? \Illuminate\Support\Carbon::parse($i->payments_max_paid_at)->format('M-d-Y') : '' }}</td>
-                    <td>{{ $c->router ?: '-' }}</td>
-                    <td>
-                        <form method="POST" action="{{ route('customers.toggle', $c) }}">
-                            @csrf
-                            <label class="form-check form-switch m-0">
-                                <input type="checkbox" class="form-check-input" @checked($c->status === 'active') @disabled($c->status === 'disconnected') onchange="this.form.submit()" title="{{ $c->status === 'disconnected' ? 'Left client' : ($c->status === 'active' ? 'Enabled' : 'Disabled') }}">
-                            </label>
-                        </form>
-                    </td>
-                    <td>
-                        @if ($i->status === 'paid')
-                            <a href="{{ route('invoices.show', $i) }}" class="badge {{ $b }} text-white text-decoration-none" title="Bill dekho">Paid</a>
-                        @else
-                            <button type="button" class="badge {{ $b }} text-white border-0 pay-btn" style="cursor:pointer" title="Click kore payment nao"
-                                    data-bs-toggle="modal" data-bs-target="#pay-modal"
-                                    data-action="{{ route('invoices.collect', $i) }}" data-name="{{ $c->name }} ({{ $c->pppoe_username }})" data-invoice="{{ $i->invoice_no }}" data-due="{{ $due + (float) ($prev[$c->id] ?? 0) }}">{{ ucfirst($i->status) }}</button>
-                        @endif
-                    </td>
-                    <td>
-                        <div class="dropdown">
-                            <a href="#" class="btn btn-sm btn-icon btn-ghost-secondary" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Actions"><x-icon name="dots" /></a>
-                            <div class="dropdown-menu dropdown-menu-end">
-                                <a class="dropdown-item" href="{{ route('invoices.show', $i) }}">{{ $i->status === 'paid' ? 'View bill' : 'Collect payment' }}</a>
-                                <a class="dropdown-item" href="{{ route('customers.edit', $c) }}">Edit client</a>
-                                <form method="POST" action="{{ route('print.invoice-docs') }}" target="_blank">
-                                    @csrf<input type="hidden" name="ids[]" value="{{ $i->id }}">
-                                    <button class="dropdown-item">Print invoice</button>
-                                </form>
-                                <form method="POST" action="{{ route('customers.sync', $c) }}">
-                                    @csrf<button class="dropdown-item">Sync to RADIUS</button>
-                                </form>
-                                <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#del-modal" data-action="{{ route('customers.destroy', $c) }}" data-name="{{ $c->name }}" data-user="{{ $c->pppoe_username }}">Delete client</button>
-                            </div>
-                        </div>
-                    </td>
-                </tr>
-            @empty
-                <tr><td colspan="21" class="text-center text-secondary py-4">Ei filter e kono invoice nai. "Generate invoices" chapo.</td></tr>
-            @endforelse
-            </tbody>
-        </table>
-    </div>
-    <div class="card-footer d-flex justify-content-between align-items-center">
-        <span class="text-secondary small">Mot {{ number_format($invoices->total()) }} invoice</span>
-        {{ $invoices->links() }}
-    </div>
-</div>
-
-<div class="mt-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
     <div>
         <h3 class="mb-0">Zone-wise Billing Type ({{ $month }})</h3>
         <div class="text-secondary small">Cash, App, Bkash/Nagad hishebe alada user dekhte zone-e click koro, print ba download koro</div>
@@ -314,6 +195,125 @@
 }
 </style>
 
+@include('partials.bulkbar', ['actions' => $actions, 'source' => 'billing', 'total' => $invoices->total()])
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table card-table table-vcenter table-compact">
+            <thead><tr>
+                <th style="width:28px"><input type="checkbox" id="check-all" class="form-check-input" aria-label="Select all"></th>
+                <th>C.Code</th><th>ID/IP</th><th>Cus. Name</th><th>Mobile number</th><th>Zone</th><th>Cus. Type</th><th>Conn. Type</th>
+                <th>R.Address</th><th>Package</th><th>Speed</th><th>Ex.Date</th>
+                <th class="text-end">M.Bill</th><th class="text-end">Received</th>
+                <th class="text-end">Balance due</th><th class="text-end">Advance</th><th>Payment date</th>
+                <th>Server</th><th>M.Status</th><th>B.Status</th><th>Action</th>
+            </tr></thead>
+            <tbody>
+            @forelse ($invoices as $i)
+                @php
+                    $c = $i->customer;
+                    $due = $i->due;
+                    $adv = max(0, (float) $i->paid_amount - (float) $i->amount);
+                    $isOnline = in_array($c->pppoe_username, $online, true);
+                    $expired = $c->expiry_date && $c->expiry_date->isPast() && $c->status === 'active';
+                    $info = 'Address: ' . ($c->address ?: '-') . "\nEmail: " . ($c->email ?: '-')
+                        . "\nPackage price: ৳" . number_format($c->package->price ?? 0)
+                        . ($c->is_vip ? "\nVIP client" : '') . ($c->is_waiver ? "\nWaiver client" : '');
+                    $b = ['paid' => 'bg-green', 'partial' => 'bg-yellow', 'unpaid' => 'bg-red'][$i->status] ?? 'bg-secondary';
+                @endphp
+                <tr>
+                    <td><input type="checkbox" name="ids[]" value="{{ $i->id }}" form="bulk-form" class="form-check-input row-check"></td>
+                    <td class="text-secondary">{{ $c->customer_code }}@if ($c->is_vip)<span class="badge bg-yellow-lt ms-1">VIP</span>@endif</td>
+                    <td>
+                        <div class="fw-bold">{{ $c->pppoe_username }}</div>
+                        <div class="d-flex align-items-center gap-2">
+                            <form method="POST" action="{{ route('customers.sync', $c) }}" class="d-inline">
+                                @csrf<button class="btn btn-link p-0 text-azure" title="RADIUS e sync koro"><x-icon name="refresh" /></button>
+                            </form>
+                            <span class="status-dot {{ $isOnline ? 'status-dot-animated bg-green' : 'bg-secondary' }}" title="{{ $isOnline ? 'Online' : 'Offline' }}"></span>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="fw-bold">{{ $c->name }}</div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="text-azure" title="{{ $info }}"><x-icon name="info" /></span>
+                            <a href="{{ route('customers.edit', $c) }}" class="text-azure" title="Edit client"><x-icon name="edit" /></a>
+                        </div>
+                    </td>
+                    <td>{{ $c->phone }} <a href="{{ route('customers.edit', $c) }}" class="text-azure" title="Edit"><x-icon name="edit" /></a></td>
+                    <td>{{ $c->zone->name ?? '-' }}</td>
+                    <td>{{ $c->clientType->name ?? '-' }}</td>
+                    <td>{{ $c->connectionType->name ?? '-' }}</td>
+                    <td>{{ $c->r_address ?: '' }}</td>
+                    <td>{{ $c->package->name ?? '-' }}</td>
+                    <td>{{ $c->package ? $c->package->download_mbps . ' Mbps' : '-' }}</td>
+                    <td>
+                        <form method="POST" action="{{ route('invoices.extend', $i) }}" class="d-inline-flex align-items-center gap-1 position-relative">
+                            @csrf
+                            <span class="{{ $i->due_date->isPast() && $i->status !== 'paid' ? 'text-red fw-bold' : '' }}" title="Bill due date: {{ $i->due_date->format('d M Y') }}">{{ $i->due_date->format('d') }}</span>
+                            @if (in_array($i->status, ['unpaid', 'partial'], true))
+                                <input type="date" name="date" class="expiry-picker" min="{{ today()->addDay()->toDateString() }}" tabindex="-1" aria-label="Bill time extend" onchange="this.form.submit()">
+                                <button type="button" class="btn btn-sm btn-icon btn-outline-secondary" title="Bill time extend (notun due date)"
+                                        onclick="var d=this.previousElementSibling; if (d.showPicker) { d.showPicker(); } else { d.click(); }"><x-icon name="calendar" /></button>
+                            @endif
+                        </form>
+                    </td>
+                    <td class="text-end">{{ number_format($i->amount, 2) }}</td>
+                    <td class="text-end">{{ number_format($i->paid_amount, 2) }}</td>
+
+                    @php $pd = (float) ($prev[$c->id] ?? 0); $totalDue = $due + $pd; @endphp
+                    <td class="text-end {{ $totalDue > 0 ? 'text-red' : '' }}">{{ $totalDue > 0 ? number_format($totalDue, 2) : '' }}@if ($pd > 0 && $due > 0)<div class="text-secondary" style="font-size:.65rem">ager due ৳{{ number_format($pd, 2) }}</div>@endif</td>
+                    <td class="text-end text-green">{{ $adv > 0 ? number_format($adv, 2) : '' }}</td>
+                    <td>{{ $i->payments_max_paid_at ? \Illuminate\Support\Carbon::parse($i->payments_max_paid_at)->format('M-d-Y') : '' }}</td>
+                    <td>{{ $c->router ?: '-' }}</td>
+                    <td>
+                        <form method="POST" action="{{ route('customers.toggle', $c) }}">
+                            @csrf
+                            <label class="form-check form-switch m-0">
+                                <input type="checkbox" class="form-check-input" @checked($c->status === 'active') @disabled($c->status === 'disconnected') onchange="this.form.submit()" title="{{ $c->status === 'disconnected' ? 'Left client' : ($c->status === 'active' ? 'Enabled' : 'Disabled') }}">
+                            </label>
+                        </form>
+                    </td>
+                    <td>
+                        @if ($i->status === 'paid')
+                            <a href="{{ route('invoices.show', $i) }}" class="badge {{ $b }} text-white text-decoration-none" title="Bill dekho">Paid</a>
+                        @else
+                            <button type="button" class="badge {{ $b }} text-white border-0 pay-btn" style="cursor:pointer" title="Click kore payment nao"
+                                    data-bs-toggle="modal" data-bs-target="#pay-modal"
+                                    data-action="{{ route('invoices.collect', $i) }}" data-name="{{ $c->name }} ({{ $c->pppoe_username }})" data-invoice="{{ $i->invoice_no }}" data-due="{{ $due + (float) ($prev[$c->id] ?? 0) }}">{{ ucfirst($i->status) }}</button>
+                        @endif
+                    </td>
+                    <td>
+                        <div class="dropdown">
+                            <a href="#" class="btn btn-sm btn-icon btn-ghost-secondary" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-label="Actions"><x-icon name="dots" /></a>
+                            <div class="dropdown-menu dropdown-menu-end">
+                                <a class="dropdown-item" href="{{ route('invoices.show', $i) }}">{{ $i->status === 'paid' ? 'View bill' : 'Collect payment' }}</a>
+                                <a class="dropdown-item" href="{{ route('customers.edit', $c) }}">Edit client</a>
+                                <form method="POST" action="{{ route('print.invoice-docs') }}" target="_blank">
+                                    @csrf<input type="hidden" name="ids[]" value="{{ $i->id }}">
+                                    <button class="dropdown-item">Print invoice</button>
+                                </form>
+                                <form method="POST" action="{{ route('customers.sync', $c) }}">
+                                    @csrf<button class="dropdown-item">Sync to RADIUS</button>
+                                </form>
+                                <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#del-modal" data-action="{{ route('customers.destroy', $c) }}" data-name="{{ $c->name }}" data-user="{{ $c->pppoe_username }}">Delete client</button>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="21" class="text-center text-secondary py-4">Ei filter e kono invoice nai. "Generate invoices" chapo.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer d-flex justify-content-between align-items-center">
+        <span class="text-secondary small">Mot {{ number_format($invoices->total()) }} invoice</span>
+        {{ $invoices->links() }}
+    </div>
+</div>
+
+<div class="mt-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
 <script>
 function printZoneBilling(zoneName) {
     const url = new URL(window.location.href);
@@ -376,3 +376,4 @@ window.addEventListener('load', function () {
 </script>
 @include('partials.delete-client')
 @endsection
+

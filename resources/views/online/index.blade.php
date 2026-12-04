@@ -181,17 +181,23 @@
   }
   .rate-bar-dl {
     height: 4px;
-    width: 34px;
+    min-width: 4px;
+    max-width: 40px;
+    width: 24px;
     border-radius: 3px;
     background: #4f46e5;
     flex-shrink: 0;
+    transition: width .2s ease;
   }
   .rate-bar-ul {
     height: 4px;
-    width: 34px;
+    min-width: 4px;
+    max-width: 40px;
+    width: 24px;
     border-radius: 3px;
     background: #f43f5e;
     flex-shrink: 0;
+    transition: width .2s ease;
   }
   .share-wrap {
     display: inline-flex;
@@ -675,9 +681,14 @@
         return;
       }
 
+      const maxDl = Math.max(1, ...rows.map(r => Number(r.download_kbps || 0)));
+      const maxUl = Math.max(1, ...rows.map(r => Number(r.upload_kbps || 0)));
+
       tbody.innerHTML = rows.map((c, idx) => {
         const share = Number(c.share_pct ?? 0);
         const ipCnt = Number(c.ip_count ?? (c.ips ? c.ips.length : 1));
+        const dlW = Number(c.download_kbps || 0) > 0 ? Math.max(6, Math.round((Number(c.download_kbps || 0) / maxDl) * 40)) : 4;
+        const ulW = Number(c.upload_kbps || 0) > 0 ? Math.max(6, Math.round((Number(c.upload_kbps || 0) / maxUl) * 40)) : 4;
         return `
           <tr>
             <td>${idx + 1}</td>
@@ -691,8 +702,8 @@
                 &gt; ${ipCnt} ${ipCnt === 1 ? "IP" : "IPs"}
               </button>
             </td>
-            <td><span class="rate-cell"><span class="rate-bar-dl"></span><span>${fmtRate(c.download_kbps)}</span></span></td>
-            <td><span class="rate-cell"><span class="rate-bar-ul"></span><span>${fmtRate(c.upload_kbps)}</span></span></td>
+            <td><span class="rate-cell"><span class="rate-bar-dl" style="width:${dlW}px;"></span><span>${fmtRate(c.download_kbps)}</span></span></td>
+            <td><span class="rate-cell"><span class="rate-bar-ul" style="width:${ulW}px;"></span><span>${fmtRate(c.upload_kbps)}</span></span></td>
             <td>
               <span class="share-wrap">
                 <span class="share-bar-bg"><span class="share-bar-fill" style="width:${Math.min(100, Math.max(0, share))}%;"></span></span>
@@ -761,20 +772,27 @@
         return;
       }
 
-      tbody.innerHTML = flatIps.map((item, idx) => `
-        <tr>
-          <td>${idx + 1}</td>
-          <td><code>${escapeHtml(item.ip)}</code></td>
-          <td>
-            <span class="asn-badge">${escapeHtml(item.as_number)}</span>
-            <span>${escapeHtml(item.network)}</span>
-            <span class="region-tag">${escapeHtml(item.region || "")}</span>
-          </td>
-          <td><code>${escapeHtml(item.bgp_prefix || "-")}</code></td>
-          <td><span class="rate-cell"><span class="rate-bar-dl"></span><span>${fmtRate(item.download_kbps)}</span></span></td>
-          <td><span class="rate-cell"><span class="rate-bar-ul"></span><span>${fmtRate(item.upload_kbps)}</span></span></td>
-        </tr>
-      `).join("");
+      const maxIpDl = Math.max(1, ...flatIps.map(r => Number(r.download_kbps || 0)));
+      const maxIpUl = Math.max(1, ...flatIps.map(r => Number(r.upload_kbps || 0)));
+
+      tbody.innerHTML = flatIps.map((item, idx) => {
+        const dlW = Number(item.download_kbps || 0) > 0 ? Math.max(6, Math.round((Number(item.download_kbps || 0) / maxIpDl) * 40)) : 4;
+        const ulW = Number(item.upload_kbps || 0) > 0 ? Math.max(6, Math.round((Number(item.upload_kbps || 0) / maxIpUl) * 40)) : 4;
+        return `
+          <tr>
+            <td>${idx + 1}</td>
+            <td class="fw-semibold text-dark">${escapeHtml(item.ip)}</td>
+            <td>
+              <span class="asn-badge">${escapeHtml(item.as_number)}</span>
+              <span class="fw-semibold">${escapeHtml(item.network)}</span>
+              <span class="region-tag">${escapeHtml(item.region || "")}</span>
+            </td>
+            <td class="text-muted">${escapeHtml(item.bgp_prefix || "-")}</td>
+            <td><span class="rate-cell"><span class="rate-bar-dl" style="width:${dlW}px;"></span><span>${fmtRate(item.download_kbps)}</span></span></td>
+            <td><span class="rate-cell"><span class="rate-bar-ul" style="width:${ulW}px;"></span><span>${fmtRate(item.upload_kbps)}</span></span></td>
+          </tr>
+        `;
+      }).join("");
     }
   }
 

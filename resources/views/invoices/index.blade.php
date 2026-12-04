@@ -129,6 +129,7 @@
                 <button type="button" class="btn btn-sm btn-dark" onclick="window.print()">
                     Print List
                 </button>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="document.getElementById('zone-billing-report').style.display='none'">Close</button>
             </div>
         </div>
         <div class="table-responsive">

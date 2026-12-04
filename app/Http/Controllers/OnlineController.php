@@ -512,50 +512,48 @@ class OnlineController extends Controller
 
     private function lookupAsnInfo(string $ip, string $prefix): array
     {
-        $cacheKey = \x27asn_ip_v2_\x27 . md5($ip);
+        $cacheKey = 'asn_ip_v2_' . md5($ip);
         $cached = Cache::get($cacheKey);
         if (is_array($cached) && count($cached) === 3) {
             return $cached;
         }
 
         $ctx = stream_context_create([
-            \x27http\x27 => [
-                \x27timeout\x27 => 2.0,
-                \x27header\x27 => "User-Agent: ISP-Portal-Traffic-Monitor/1.0\r\nAccept: application/json\r\n",
+            'http' => [
+                'timeout' => 2.0,
+                'header' => "User-Agent: ISP-Portal-Traffic-Monitor/1.0\r\nAccept: application/json\r\n",
             ],
         ]);
 
-        // 1. Primary lookup: ipinfo.io lite JSON
-        $rawInfo = @file_get_contents(\x27https://ipinfo.io/\x27 . urlencode($ip) . \x27/json\x27, false, $ctx);
+        $rawInfo = @file_get_contents('https://ipinfo.io/' . urlencode($ip) . '/json', false, $ctx);
         if ($rawInfo) {
             $info = json_decode($rawInfo, true);
-            $orgRaw = (string) ($info[\x27org\x27] ?? \x27\x27);
-            $country = strtoupper(trim((string) ($info[\x27country\x27] ?? \x27NET\x27)));
-            if (preg_match(\x27/^(AS\d+)\s*(.*)$/\x27, $orgRaw, $m)) {
+            $orgRaw = (string) ($info['org'] ?? '');
+            $country = strtoupper(trim((string) ($info['country'] ?? 'NET')));
+            if (preg_match('/^(AS\d+)\s*(.*)$/', $orgRaw, $m)) {
                 $asn = $m[1];
-                $orgName = trim($m[2]) !== \x27\x27 ? trim($m[2]) : $asn;
-                $res = [$asn, $orgName, $country ?: \x27NET\x27];
+                $orgName = trim($m[2]) !== '' ? trim($m[2]) : $asn;
+                $res = [$asn, $orgName, $country ?: 'NET'];
                 Cache::put($cacheKey, $res, now()->addHours(24));
                 return $res;
             }
         }
 
-        // 2. Fallback lookup: ip-api.com
-        $rawApi = @file_get_contents(\x27http://ip-api.com/json/\x27 . urlencode($ip) . \x27?fields=status,as,org,countryCode\x27, false, $ctx);
+        $rawApi = @file_get_contents('http://ip-api.com/json/' . urlencode($ip) . '?fields=status,as,org,countryCode', false, $ctx);
         if ($rawApi) {
             $j = json_decode($rawApi, true);
-            if (($j[\x27status\x27] ?? \x27\x27) === \x27success\x27 && ! empty($j[\x27as\x27])) {
-                if (preg_match(\x27/^(AS\d+)\s*(.*)$/\x27, (string) $j[\x27as\x27], $m)) {
+            if (($j['status'] ?? '') === 'success' && ! empty($j['as'])) {
+                if (preg_match('/^(AS\d+)\s*(.*)$/', (string) $j['as'], $m)) {
                     $asn = $m[1];
-                    $orgName = trim($m[2]) !== \x27\x27 ? trim($m[2]) : trim((string) ($j[\x27org\x27] ?? $asn));
-                    $country = strtoupper(trim((string) ($j[\x27countryCode\x27] ?? \x27NET\x27)));
-                    $res = [$asn, $orgName, $country ?: \x27NET\x27];
+                    $orgName = trim($m[2]) !== '' ? trim($m[2]) : trim((string) ($j['org'] ?? $asn));
+                    $country = strtoupper(trim((string) ($j['countryCode'] ?? 'NET')));
+                    $res = [$asn, $orgName, $country ?: 'NET'];
                     Cache::put($cacheKey, $res, now()->addHours(24));
                     return $res;
                 }
             }
         }
 
-        return [\x27AS-UNKNOWN\x27, \x27Remote IP (\x27 . $ip . \x27)\x27, \x27NET\x27];
+        return ['AS-UNKNOWN', 'Remote IP (' . $ip . ')', 'NET'];
     }
 }

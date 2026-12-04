@@ -16,6 +16,7 @@
     <title>@yield('title', 'Dashboard') - {{ $ispName }}</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('logo.svg') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+  @stack('styles')
 </head>
 <body>
 @if ($themeJs)

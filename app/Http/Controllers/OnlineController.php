@@ -11,31 +11,30 @@ use Illuminate\Support\Facades\DB;
 class OnlineController extends Controller
 {
 public function index()
-    {
-        $cutoff = now()->subMinutes(15)->toDateTimeString();
+ {
+     $cutoff = now()->subMinutes(15)->toDateTimeString();
 
-        $sessions = DB::table('radacct as a')
-            ->leftJoin('customers as c', 'c.pppoe_username', '=', 'a.username')
-            ->whereNull('a.acctstoptime')
-            ->whereRaw('COALESCE(a.acctupdatetime, a.acctstarttime) >= ?', [$cutoff])
-            ->select(
-                'a.username',
-                'a.nasipaddress',
-                'a.framedipaddress',
-                'a.acctinputoctets',
-                'a.acctoutputoctets',
-                'c.name',
-                'c.id as customer_id'
-            )
-            ->selectRaw('COALESCE(TIMESTAMPDIFF(SECOND, a.acctstarttime, NOW()), 0) as up_sec')
-            ->orderByDesc('a.acctstarttime')
-            ->paginate(30);
+     $sessions = DB::table('radacct as a')
+         ->leftJoin('customers as c', 'c.pppoe_username', '=', 'a.username')
+         ->whereNull('a.acctstoptime')
+         ->whereRaw('COALESCE(a.acctupdatetime, a.acctstarttime) >= ?', [$cutoff])
+         ->select(
+             'a.username',
+             'a.nasipaddress',
+             'a.framedipaddress',
+             'a.acctinputoctets',
+             'a.acctoutputoctets',
+             'c.name',
+             'c.id as customer_id'
+         )
+         ->selectRaw('GREATEST(COALESCE(TIMESTAMPDIFF(SECOND, a.acctstarttime, UTC_TIMESTAMP()), 0), 0) as up_sec')
+         ->orderByDesc('a.acctstarttime')
+         ->paginate(30);
 
-        $online = Usage::onlineCount();
+     $online = Usage::onlineCount();
 
-        return view('online.index', compact('sessions', 'online'));
-    }
-    public function disconnect(Request $request)
+     return view('online.index', compact('sessions', 'online'));
+ }    public function disconnect(Request $request)
     {
         $data = $request->validate(['username' => ['required', 'regex:/^[A-Za-z0-9._@-]{1,64}$/']]);
         $r = RadiusDisconnect::user($data['username']);

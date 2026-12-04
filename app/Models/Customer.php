@@ -6,13 +6,16 @@ use App\Services\ResellerBilling;
 use App\Services\RouterSync;
 use Illuminate\Auth\Authenticatable as AuthenticatableTrait;
 use Illuminate\Foundation\Auth\User as Authenticatable;
-use Laravel\Sanctum\HasApiTokens;
+if (trait_exists(\Laravel\Sanctum\HasApiTokens::class)) {
+    class_alias(\Laravel\Sanctum\HasApiTokens::class, \App\Models\CustomerSanctumTokens::class);
+} else {
+    trait CustomerSanctumTokens {}
+}
 
 class Customer extends Authenticatable
 {
-    use HasApiTokens;
-
-    protected $hidden = ['portal_password', 'pppoe_password'];
+    use CustomerSanctumTokens;
+protected $hidden = ['portal_password', 'pppoe_password'];
 
     protected $fillable = [
         'customer_code', 'name', 'phone', 'email', 'address',

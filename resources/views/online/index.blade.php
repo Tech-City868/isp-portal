@@ -727,7 +727,7 @@
               <button type="button" class="btn btn-sm btn-link p-0" id="jumpToIpsTabBtn">Open in IPs tab →</button>
             </div>
             <div class="d-flex flex-wrap gap-1">
-              ${ips.map(ip => `<code class="px-2 py-1 bg-white border rounded">${escapeHtml(ip)}</code>`).join("")}
+              ${ips.map(ip => `<code class="px-2 py-1 bg-white border rounded">${escapeHtml(ipStr(ip))}</code>`).join("")}
             </div>
           `;
           document.getElementById("jumpToIpsTabBtn")?.addEventListener("click", (e) => {
@@ -886,7 +886,7 @@
     } else {
       const ips = [];
       latestConnections.forEach(c => {
-        if (Array.isArray(c.ips)) c.ips.forEach(ip => ips.push(ip));
+        if (Array.isArray(c.ips)) c.ips.forEach(ip => { const s = ipStr(ip); if (s) ips.push(s); });
       });
       text = [...new Set(ips)].join("\n");
     }

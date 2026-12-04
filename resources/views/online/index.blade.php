@@ -156,13 +156,7 @@
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body" id="pingModalBody">
-                <div class="text-center py-4">
-                    <div class="spinner-border text-primary mb-2" role="status"></div>
-                    <div class="fw-semibold">Pinging client...</div>
-                    <small class="text-muted">Waiting for pings to finish...</small>
-                </div>
-            </div>
+            <div class="modal-body" id="pingModalBody"></div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
             </div>
@@ -172,18 +166,16 @@
 
 {{-- Live Traffic Modal --}}
 <div class="modal fade" id="trafficModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <div>
                     <h5 class="modal-title mb-0">Clients Traffic Monitoring</h5>
-                    <small class="text-muted">Connectivity Information & Live Traffic</small>
+                    <small class="text-muted">Monitoring Online Clients Traffic</small>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body" id="trafficModalBody">
-                <div class="text-center py-4 text-muted">Loading traffic data...</div>
-            </div>
+            <div class="modal-body" id="trafficModalBody"></div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
             </div>
@@ -199,6 +191,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const trafficModalEl = document.getElementById('trafficModal');
     const trafficModal = window.bootstrap ? new window.bootstrap.Modal(trafficModalEl) : null;
     let trafficTimer = null;
+    let series = [];
+    let viewMode = 'networks';
+    let currentUsername = '';
 
     function openModal(el, instance) {
         if (instance) { instance.show(); return; }
@@ -219,6 +214,44 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    function renderTrafficChart(points) {
+        if (!points.length) return '<div class="text-muted small py-4 text-center">Collecting samples...</div>';
+        const w = 860, h = 210, padL = 44, padR = 16, padT = 14, padB = 26;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+        const maxVal = Math.max(100, ...points.flatMap(p => [p.dl, p.ul]));
+
+        const toX = (i) => padL + (points.length === 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
+        const toY = (v) => padT + plotH - (Math.min(v, maxVal) / maxVal) * plotH;
+
+        const dlCoords = points.map((p, i) => `${toX(i)},${toY(p.dl)}`);
+        const ulCoords = points.map((p, i) => `${toX(i)},${toY(p.ul)}`);
+        const dlArea = `${padL},${padT + plotH} ${dlCoords.join(' ')} ${toX(points.length - 1)},${padT + plotH}`;
+
+        const gridLines = [0, 0.25, 0.5, 0.75, 1].map(ratio => {
+            const y = padT + plotH * (1 - ratio);
+            const label = Math.round(maxVal * ratio);
+            return `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#e9ecef" stroke-width="1"/>
+                    <text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#6c757d">${label}</text>`;
+        }).join('');
+
+        const xLabels = points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 6)) === 0 || i === points.length - 1)
+            .map((p, _, arr) => {
+                const idx = points.indexOf(p);
+                return `<text x="${toX(idx)}" y="${h - 6}" text-anchor="middle" font-size="10" fill="#6c757d">${p.time}</text>`;
+            }).join('');
+
+        return `
+            <svg viewBox="0 0 ${w} ${h}" class="w-100" style="max-height:240px;">
+                ${gridLines}
+                <polygon points="${dlArea}" fill="rgba(54, 162, 235, 0.22)"/>
+                <polyline fill="none" stroke="#2f6fed" stroke-width="2.2" points="${dlCoords.join(' ')}"/>
+                <polyline fill="none" stroke="#e05252" stroke-width="2" points="${ulCoords.join(' ')}"/>
+                ${xLabels}
+            </svg>`;
+    }
+
+    // Client Ping
     document.querySelectorAll('.btn-ping').forEach(btn => {
         btn.addEventListener('click', async () => {
             const host = btn.dataset.host;
@@ -227,12 +260,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!host) { alert('IP Address unavailable for ping.'); return; }
 
             document.getElementById('pingModalTitle').textContent = 'Pinging client...';
-            document.getElementById('pingModalSub').textContent = 'Last 20 pings from the router';
+            document.getElementById('pingModalSub').textContent = 'Last 20 pings from the MikroTik router';
             document.getElementById('pingModalBody').innerHTML = `
                 <div class="text-center py-4">
                     <div class="spinner-border text-primary mb-2" role="status"></div>
                     <div class="fw-semibold">Pinging client...</div>
-                    <small class="text-muted">Waiting for 20 pings to finish...</small>
+                    <small class="text-muted">Waiting for the router to finish 20 pings...</small>
                 </div>`;
             openModal(pingModalEl, pingModal);
 
@@ -252,10 +285,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 }).join(' ');
 
                 document.getElementById('pingModalTitle').textContent = 'Ping result';
+                document.getElementById('pingModalSub').textContent = `Last ${d.sent} pings from ${d.server}`;
                 document.getElementById('pingModalBody').innerHTML = `
                     <div class="alert ${d.healthy ? 'alert-success' : 'alert-warning'} mb-3">
                         <strong>${d.healthy ? 'Healthy connection' : 'Packet loss / high latency'}</strong> —
-                        ${d.packet_loss_pct}% packet loss, average ${d.avg_rtt_ms ?? '-'} ms
+                        ${d.healthy ? 'No packet loss' : d.packet_loss_pct + '% packet loss'}, average ${d.avg_rtt_ms ?? '-'} ms
                     </div>
                     <div class="row g-2 mb-3 small">
                         <div class="col-md-4"><strong>CLIENT:</strong> ${d.client}</div>
@@ -276,6 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    // Re-Check
     document.querySelectorAll('.btn-recheck').forEach(btn => {
         btn.addEventListener('click', async () => {
             const username = btn.dataset.username;
@@ -301,42 +336,108 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    // Live Traffic
     document.querySelectorAll('.btn-traffic').forEach(btn => {
         btn.addEventListener('click', async () => {
-            const username = btn.dataset.username;
+            currentUsername = btn.dataset.username;
+            series = [];
+            viewMode = 'networks';
             clearInterval(trafficTimer);
             openModal(trafficModalEl, trafficModal);
 
             const loadTraffic = async () => {
-                const res = await fetch(`{{ route('online.traffic') }}?username=${encodeURIComponent(username)}`);
+                const res = await fetch(`{{ route('online.traffic') }}?username=${encodeURIComponent(currentUsername)}`);
                 if (!res.ok) return;
                 const { data: t } = await res.json();
+                series.push({
+                    time: t.sample.time,
+                    dl: Number(t.sample.download_kbps || 0),
+                    ul: Number(t.sample.upload_kbps || 0),
+                });
+                if (series.length > 25) series.shift();
+
                 const sec = Number(t.uptime_seconds || 0);
                 const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+                const conns = t.connections || [];
+
+                const rowsHtml = conns.map((c, idx) => `
+                    <tr>
+                        <td>${idx + 1}</td>
+                        <td>
+                            <span class="badge bg-light text-dark border me-1">${c.as_number}</span>
+                            <strong>${c.network}</strong> <small class="text-muted">${c.region || ''}</small>
+                            ${viewMode === 'ips' ? `<div class="small mt-1"><span class="badge bg-white text-dark border">${c.remote_ip}</span> <span class="text-primary">↓ ${c.download_kbps} Kbps</span> <span class="text-danger">↑ ${c.upload_kbps} Kbps</span></div>` : ''}
+                            <div class="small text-muted">BGP prefixes: ${c.bgp_prefix || '-'}</div>
+                        </td>
+                        <td><span class="badge bg-light text-dark border">${c.ip_count || 1} IP</span></td>
+                        <td>${c.download_kbps} Kbps</td>
+                        <td>${c.upload_kbps} Kbps</td>
+                        <td style="width:140px;">
+                            <div class="progress" style="height:6px;">
+                                <div class="progress-bar bg-success" style="width:${c.share_pct || 0}%"></div>
+                            </div>
+                            <small class="text-muted">${c.share_pct || 0}%</small>
+                        </td>
+                    </tr>`).join('');
 
                 document.getElementById('trafficModalBody').innerHTML = `
-                    <div class="row g-2 mb-3 small">
-                        <div class="col-md-3"><strong>CLIENT NAME:</strong><div class="form-control form-control-sm bg-light">${t.client_name}</div></div>
-                        <div class="col-md-3"><strong>USERNAME (IP):</strong><div class="form-control form-control-sm bg-light">${t.username} (${t.ip_address || '-'})</div></div>
-                        <div class="col-md-3"><strong>ROUTER:</strong><div class="form-control form-control-sm bg-light">${t.router || '-'}</div></div>
-                        <div class="col-md-3"><strong>MOBILE:</strong><div class="form-control form-control-sm bg-light">${t.phone || '-'}</div></div>
-                        <div class="col-md-4"><strong>UPTIME:</strong><div class="form-control form-control-sm bg-light">${d > 0 ? d + 'd ' : ''}${h}h ${m}m ${s}s</div></div>
-                        <div class="col-md-4"><strong>DOWNLOADED DATA:</strong><div class="form-control form-control-sm bg-light">${(t.download_bytes / 1073741824).toFixed(2)} GB</div></div>
-                        <div class="col-md-4"><strong>UPLOADED DATA:</strong><div class="form-control form-control-sm bg-light">${(t.upload_bytes / 1073741824).toFixed(2)} GB</div></div>
+                    <div class="card mb-3">
+                        <div class="card-header py-2 fw-semibold">Connectivity Information</div>
+                        <div class="card-body row g-2 small">
+                            <div class="col-md-3"><label class="text-muted">CLIENT NAME</label><div class="form-control form-control-sm bg-light">${t.client_name}</div></div>
+                            <div class="col-md-3"><label class="text-muted">CLIENT CODE</label><div class="form-control form-control-sm bg-light">${t.client_code}</div></div>
+                            <div class="col-md-3"><label class="text-muted">USERNAME(ID/IP)</label><div class="form-control form-control-sm bg-light">${t.username} (${t.ip_address || '-'})</div></div>
+                            <div class="col-md-3"><label class="text-muted">MOBILE NUMBER</label><div class="form-control form-control-sm bg-light">${t.phone || '-'}</div></div>
+                            <div class="col-md-4"><label class="text-muted">UPTIME</label><div class="form-control form-control-sm bg-light">${d > 0 ? d + 'd ' : ''}${h}h ${m}m ${s}s</div></div>
+                            <div class="col-md-4"><label class="text-muted">DOWNLOADED DATA</label><div class="form-control form-control-sm bg-light">${(t.download_bytes / 1073741824).toFixed(2)} GB</div></div>
+                            <div class="col-md-4"><label class="text-muted">UPLOADED DATA</label><div class="form-control form-control-sm bg-light">${(t.upload_bytes / 1073741824).toFixed(2)} GB</div></div>
+                        </div>
                     </div>
-                    <div class="border rounded p-3 mb-3">
-                        <div class="fw-semibold mb-1">Live Traffic Sample (${t.sample.time})</div>
-                        <div>Download: <span class="badge bg-primary">${t.sample.download_kbps} Kbps</span> | Upload: <span class="badge bg-danger">${t.sample.upload_kbps} Kbps</span></div>
+
+                    <div class="card mb-3">
+                        <div class="card-header py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span class="fw-semibold">Live Traffic Monitoring (RealTime Graph)</span>
+                            <div class="small">
+                                <span class="badge bg-primary">Download: ${t.sample.download_kbps} Kbps</span>
+                                <span class="badge bg-danger">Upload: ${t.sample.upload_kbps} Kbps</span>
+                            </div>
+                        </div>
+                        <div class="card-body">${renderTrafficChart(series)}</div>
                     </div>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-bordered mb-0">
-                            <thead class="table-light"><tr><th>Network / Session</th><th>IP</th><th>Download</th><th>Upload</th></tr></thead>
-                            <tbody>
-                                ${(t.connections || []).map(c => `<tr><td>${c.network}</td><td>${c.remote_ip}</td><td>${c.download_kbps} Kbps</td><td>${c.upload_kbps} Kbps</td></tr>`).join('')}
-                            </tbody>
-                        </table>
+
+                    <div class="card">
+                        <div class="card-header py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span class="fw-semibold">Live Connection IP List</span>
+                            <div class="d-flex align-items-center gap-2 flex-wrap small">
+                                <span class="badge bg-light text-dark border">Client IP: ${t.ip_address || '-'}</span>
+                                <span class="badge bg-light text-dark border">Interface: ${t.interface || '-'}</span>
+                                <span class="badge bg-light text-dark border">Networks: ${t.networks_count ?? 1}</span>
+                                <span class="badge bg-light text-dark border">Remote IPs: ${t.remote_ips_count ?? 1}</span>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="btnToggleView">${viewMode === 'networks' ? 'Show IPs' : 'Networks'}</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="btnCopyAsns">Copy ASNs</button>
+                                <button type="button" class="btn btn-dark btn-sm py-0" id="btnRefreshTraffic">Refresh</button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr><th>#</th><th>Network (AS)</th><th>IPs</th><th>Peak Download</th><th>Peak Upload</th><th>Share</th></tr>
+                                </thead>
+                                <tbody>${rowsHtml}</tbody>
+                            </table>
+                        </div>
                     </div>
                 `;
+
+                document.getElementById('btnToggleView')?.addEventListener('click', () => {
+                    viewMode = viewMode === 'networks' ? 'ips' : 'networks';
+                    loadTraffic();
+                });
+                document.getElementById('btnCopyAsns')?.addEventListener('click', () => {
+                    const text = conns.map(c => c.as_number).join(', ');
+                    navigator.clipboard?.writeText(text);
+                });
+                document.getElementById('btnRefreshTraffic')?.addEventListener('click', loadTraffic);
             };
 
             await loadTraffic();

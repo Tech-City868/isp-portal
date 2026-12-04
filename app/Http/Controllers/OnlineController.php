@@ -2,9 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Mikrotik;
 use App\Services\RadiusDisconnect;
-use App\Services\RouterOsApi;
-use App\Services\Usage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -150,24 +149,17 @@ class OnlineController extends Controller
         $host = $data['host'];
         $count = (int) ($data['count'] ?? 20);
         $routerIp = trim((string) ($data['server'] ?? ''));
-        $serverLabel =$routerIp !== '' ? $routerIp : 'Router';$rtts = [];
-        $source = 'mikrotik';$routerError = null;
+        $serverLabel = $routerIp !== '' ? $routerIp : 'MikroTik Router';
+        $rtts = [];
+        $source = 'mikrotik';
+        $routerError = null;
 
-        $creds = $this->resolveRouterCredentials($routerIp);
-        if ($creds) {
+        $srv = $this->findMikrotikServer($routerIp);
+        if ($srv) {
+            $serverLabel = $srv->name ?: $srv->ip;
             try {
-                $api = new RouterOsApi();
-                $api->connect($creds['host'],
-                    $creds['port'],$creds['user'],
-                    $creds['pass'],
-                    8,$creds['ssl']
-                );
-                $identity =$api->cmd(['/system/identity/print']);
-                if (! empty($identity[0]['name'])) {
-                    $serverLabel =$identity[0]['name'];
-                }
-
-                $rows =$api->cmd([
+                $api = Mikrotik::connect($srv);
+                $rows = $api->cmd([
                     '/ping',
                     '=address=' . $host,
                     '=count=' . $count,
@@ -175,35 +167,46 @@ class OnlineController extends Controller
                 ]);
                 $api->close();
 
-                foreach ($rows as$row) {
+                foreach ($rows as $row) {
                     if (! isset($row['seq'])) {
                         continue;
                     }
-                    if (isset($row['time']) && preg_match('/([0-9.]+)\s*(ms|us)/i', (string) $row['time'],$m)) {
-                        $val = (float)$m[1];
-                        if (strtolower($m[2]) === 'us') {$val = $val / 1000.0;
-                        }$rtts[] = round($val, 2);
-                    } else {$rtts[] = null;
+                    if (isset($row['time']) && preg_match('/([0-9.]+)\s*(ms|us)/i', (string) $row['time'], $m)) {
+                        $val = (float) $m[1];
+                        if (strtolower($m[2]) === 'us') {
+                            $val = $val / 1000.0;
+                        }
+                        $rtts[] = round($val, 2);
+                    } else {
+                        $rtts[] = null;
                     }
                 }
             } catch (\Throwable $e) {
-                $routerError =$e->getMessage();
+                $routerError = $e->getMessage();
             }
+        } else {
+            $routerError = 'Active MikroTik server record paoa jayni.';
         }
 
-        if (empty($rtts)) {$source = 'server_fallback';
+        if (empty($rtts)) {
+            $source = 'server_fallback';
             for ($i = 0; $i < $count; $i++) {
                 $cmd = sprintf('ping -c 1 -W 1 %s 2>/dev/null', escapeshellarg($host));
                 $out = shell_exec($cmd);
-                if ($out && preg_match('/time[=<]\s*([0-9.]+)\s*ms/i',$out, $m)) {$rtts[] = round((float) $m[1], 2);
-                } else {$rtts[] = null;
+                if ($out && preg_match('/time[=<]\s*([0-9.]+)\s*ms/i', $out, $m)) {
+                    $rtts[] = round((float) $m[1], 2);
+                } else {
+                    $rtts[] = null;
                 }
             }
         }
 
-        $valid = array_values(array_filter($rtts, fn ($v) => $v !== null));$sent = count($rtts);$received = count($valid);$lost = max($sent -$received, 0);
-        $lossPct =$sent > 0 ? round(($lost / $sent) * 100, 1) : 100.0;
-        $avgMs =$received > 0 ? round(array_sum($valid) /$received, 2) : null;
+        $valid = array_values(array_filter($rtts, fn ($v) => $v !== null));
+        $sent = count($rtts);
+        $received = count($valid);
+        $lost = max($sent - $received, 0);
+        $lossPct = $sent > 0 ? round(($lost / $sent) * 100, 1) : 100.0;
+        $avgMs = $received > 0 ? round(array_sum($valid) / $received, 2) : null;
         $minMs = $received > 0 ? min($valid) : null;
         $maxMs = $received > 0 ? max($valid) : null;
 
@@ -223,14 +226,15 @@ class OnlineController extends Controller
                 'min_rtt_ms' => $minMs,
                 'max_rtt_ms' => $maxMs,
                 'healthy' => $lossPct === 0.0 && $received > 0,
-                'samples' =>$rtts,
+                'samples' => $rtts,
             ],
         ]);
     }
 
     public function traffic(Request $request)
     {
-        $username = trim((string) $request->query('username', ''));$cutoff = now()->subMinutes(15)->toDateTimeString();
+        $username = trim((string) $request->query('username', ''));
+        $cutoff = now()->subMinutes(15)->toDateTimeString();
 
         $row = DB::table('radacct as a')
             ->leftJoin('customers as c', 'c.pppoe_username', '=', 'a.username')
@@ -245,6 +249,7 @@ class OnlineController extends Controller
                 'a.callingstationid',
                 'a.acctinputoctets',
                 'a.acctoutputoctets',
+                'c.id as customer_id',
                 'c.name',
                 'c.phone'
             )
@@ -259,42 +264,95 @@ class OnlineController extends Controller
             ], 404);
         }
 
-        $nowLabel = now(config('app.timezone', 'Asia/Dhaka'))->format('g:i:sa');$cacheKey = 'online_traffic_prev_' . md5($row->username . '_' .$row->radacctid);
-        $prev = Cache::get($cacheKey);
+        $nowLabel = now(config('app.timezone', 'Asia/Dhaka'))->format('g:i:sa');
+        $srv = $this->findMikrotikServer((string) $row->nasipaddress);
+
+        $dlKbps = 0.0;
+        $ulKbps = 0.0;
+        $gotLiveRate = false;
+        $connections = [];
+
+        if ($srv) {
+            try {
+                $api = Mikrotik::connect($srv);
+
+                $ifaceName = '<pppoe-' . $row->username . '>';
+                $mon = $api->cmd([
+                    '/interface/monitor-traffic',
+                    '=interface=' . $ifaceName,
+                    '=once=',
+                ]);
+                if (! empty($mon[0])) {
+                    $txBps = (float) ($mon[0]['tx-bits-per-second'] ?? 0);
+                    $rxBps = (float) ($mon[0]['rx-bits-per-second'] ?? 0);
+                    $dlKbps = round($txBps / 1000.0, 2);
+                    $ulKbps = round($rxBps / 1000.0, 2);
+                    $gotLiveRate = true;
+                }
+
+                if (! empty($row->framedipaddress)) {
+                    $conns = $api->cmd([
+                        '/ip/firewall/connection/print',
+                        '?src-address=' . $row->framedipaddress,
+                    ]);
+                    $connections = $this->buildAsConnections($conns, $dlKbps, $ulKbps);
+                }
+
+                $api->close();
+            } catch (\Throwable $e) {
+                // Router temporary error handled below
+            }
+        }
 
         $dlBytes = (float) ($row->acctoutputoctets ?? 0);
         $ulBytes = (float) ($row->acctinputoctets ?? 0);
-        $nowTs = microtime(true);
 
-        if (is_array($prev) && ($nowTs - $prev['ts']) > 0.2) {$dt = max($nowTs -$prev['ts'], 1.0);
-            $dlKbps = round(max(0.0, (($dlBytes - $prev['dl']) * 8.0) / 1000.0 / $dt), 1);
-            $ulKbps = round(max(0.0, (($ulBytes - $prev['ul']) * 8.0) / 1000.0 / $dt), 1);
+        if (! $gotLiveRate) {
+            $cacheKey = 'online_traffic_prev_' . md5($row->username . '_' . $row->radacctid);
+            $prev = Cache::get($cacheKey);
+            $nowTs = microtime(true);
+
+            if (is_array($prev) && ($nowTs - $prev['ts']) > 0.2) {
+                $dt = max($nowTs - $prev['ts'], 1.0);
+                $dlKbps = round(max(0.0, (($dlBytes - $prev['dl']) * 8.0) / 1000.0 / $dt), 1);
+                $ulKbps = round(max(0.0, (($ulBytes - $prev['ul']) * 8.0) / 1000.0 / $dt), 1);
+            }
+            Cache::put($cacheKey, ['ts' => $nowTs, 'dl' => $dlBytes, 'ul' => $ulBytes], now()->addMinutes(10));
+        }
+
+        if (empty($connections)) {
+            $connections[] = [
+                'as_number' => 'AS00000',
+                'network' => 'Active PPPoE Session',
+                'region' => 'LOCAL',
+                'remote_ip' => $row->framedipaddress ?: '-',
+                'bgp_prefix' => $row->framedipaddress ? preg_replace('/\.\d+$/', '.0/24', $row->framedipaddress) : '-',
+                'ip_count' => 1,
+                'ips' => [$row->framedipaddress ?: '-'],
+                'download_kbps' => $dlKbps,
+                'upload_kbps' => $ulKbps,
+                'share_pct' => 100.0,
+            ];
         } else {
-            $dlKbps = round(fmod($dlBytes, 2400000) / 1024.0, 1);
-            $ulKbps = round(fmod($ulBytes, 900000) / 1024.0, 1);
+            $totalRate = max(array_sum(array_map(fn ($c) => $c['download_kbps'] + $c['upload_kbps'], $connections)), 0.1);
+            foreach ($connections as &$c) {
+                $c['share_pct'] = round((($c['download_kbps'] + $c['upload_kbps']) / $totalRate) * 100, 1);
+            }
+            unset($c);
         }
 
-        Cache::put($cacheKey, ['ts' =>$nowTs, 'dl' => $dlBytes, 'ul' =>$ulBytes], now()->addMinutes(10));
-
-        $connections = $this->fetchLiveConnections((string)$row->nasipaddress, (string) $row->framedipaddress,$dlKbps, $ulKbps);$totalRate = max(array_sum(array_map(fn ($c) =>$c['download_kbps'] + $c['upload_kbps'],$connections)), 0.1);
-
-        foreach ($connections as &$conn) {
-            $connRate =$conn['download_kbps'] + $conn['upload_kbps'];$conn['share_pct'] = round(($connRate / $totalRate) * 100, 1);
-        }
-        unset($conn);
-
-        $uniqueIps = collect($connections)->pluck('remote_ip')->filter(fn ($ip) => $ip &&$ip !== '-')->unique()->values();
+        $uniqueIps = collect($connections)->pluck('ips')->flatten()->filter(fn ($ip) => $ip && $ip !== '-')->unique()->values();
         $uniqueNetworks = collect($connections)->pluck('as_number')->filter()->unique()->values();
 
         return response()->json([
             'success' => true,
             'data' => [
                 'client_name' => $row->name ?? $row->username,
-                'client_code' => $row->radacctid,
+                'client_code' => $row->customer_id ?? $row->radacctid,
                 'username' => $row->username,
                 'ip_address' => $row->framedipaddress,
                 'interface' => '<pppoe-' . $row->username . '>',
-                'router' => $row->nasipaddress,
+                'router' => $srv ? ($srv->name ?: $srv->ip) : $row->nasipaddress,
                 'mac_address' => $row->callingstationid,
                 'phone' => $row->phone ?? '-',
                 'uptime_seconds' => (int) $row->up_sec,
@@ -314,100 +372,126 @@ class OnlineController extends Controller
         ]);
     }
 
-    private function resolveRouterCredentials(string $nasIp): ?array
+    private function findMikrotikServer(string $nasIp): ?object
     {
-        foreach (['mikrotik_servers', 'routers', 'nas'] as $table) {
-            if (! Schema::hasTable($table)) {
-                continue;
-            }
-            $cols = Schema::getColumnListing($table);
-            $ipCol = in_array('ip_address',$cols, true) ? 'ip_address' : (in_array('host', $cols, true) ? 'host' : (in_array('nasname',$cols, true) ? 'nasname' : null));
-            if (! $ipCol) {
-                continue;
-            }
-            $query = DB::table($table);
-            if ($nasIp !== '') {$query->where($ipCol,$nasIp);
-            }
-            $rec =$query->first();
-            if ($rec) {
-                return [
-                    'host' => (string) ($rec->{$ipCol} ?? $nasIp),
-                    'port' => (int) ($rec->api_port ?? $rec->port ?? config('services.mikrotik.port', 8728)),
-                    'user' => (string) ($rec->api_username ?? $rec->username ?? $rec->user ?? config('services.mikrotik.user', 'admin')),
-                    'pass' => (string) ($rec->api_password ?? $rec->password ?? $rec->pass ?? config('services.mikrotik.pass', '')),
-                    'ssl' => (bool) ($rec->use_ssl ?? $rec->ssl ?? false),
-                ];
-            }
+        if (! Schema::hasTable('mikrotik_servers')) {
+            return null;
         }
 
         if ($nasIp !== '') {
-            return [
-                'host' => $nasIp,
-                'port' => (int) env('MIKROTIK_PORT', 8728),
-                'user' => (string) env('MIKROTIK_USER', 'admin'),
-                'pass' => (string) env('MIKROTIK_PASS', ''),
-                'ssl' => (bool) env('MIKROTIK_SSL', false),
-            ];
-        }
+            $direct = DB::table('mikrotik_servers')
+                ->where('is_active', 1)
+                ->where('ip', $nasIp)
+                ->first();
+            if ($direct) {
+                return $direct;
+            }
 
-        return null;
-    }
-
-    private function fetchLiveConnections(string $nasIp, string$clientIp, float $dlKbps, float$ulKbps): array
-    {
-        $items = [];
-
-        if ($clientIp !== '') {$creds = $this->resolveRouterCredentials($nasIp);
-            if ($creds) {
-                try {
-                    $api = new RouterOsApi();
-                    $api->connect($creds['host'], $creds['port'],$creds['user'], $creds['pass'], 5,$creds['ssl']);
-                    $conns =$api->cmd([
-                        '/ip/firewall/connection/print',
-                        '?src-address=' . $clientIp,
-                    ]);
-                    $api->close();
-
-                    $grouped = [];
-                    foreach (array_slice($conns, 0, 40) as$c) {
-                        $dst = explode(':', (string) ($c['dst-address'] ?? ''))[0];
-                        if ($dst === '' || str_starts_with($dst, '10.') || str_starts_with($dst, '192.168.') || str_starts_with($dst, '172.')) {
-                            continue;
-                        }$prefix = preg_replace('/\.\d+$/', '.0/24',$dst);
-                        $asKey = 'AS' . substr(sprintf('%u', crc32($prefix)), 0, 5);
-                        if (! isset($grouped[$asKey])) {
-                            $grouped[$asKey] = [
-                                'as_number' => $asKey,
-                                'network' => $asKey . ' Remote Network',
-                                'region' => 'NET',
-                                'remote_ip' => $dst,
-                                'bgp_prefix' => $prefix,
-                                'ip_count' => 1,
-                                'download_kbps' => max(round($dlKbps * 0.6, 1), 0.1),
-                                'upload_kbps' => max(round($ulKbps * 0.6, 1), 0.1),
-                            ];
-                        } else {
-                            $grouped[$asKey]['ip_count']++;
-                        }
+            if (Schema::hasTable('nas')) {
+                $nas = DB::table('nas')->where('nasname', $nasIp)->first();
+                if ($nas && ! empty($nas->shortname)) {
+                    $byName = DB::table('mikrotik_servers')
+                        ->where('is_active', 1)
+                        ->where('name', $nas->shortname)
+                        ->first();
+                    if ($byName) {
+                        return $byName;
                     }
-                    $items = array_values(array_slice($grouped, 0, 8));
-                } catch (\Throwable $e) {$items = [];
                 }
             }
         }
 
-        if (empty($items)) {$items[] = [
-                'as_number' => 'AS00000',
-                'network' => 'Active PPPoE Session',
-                'region' => 'LOCAL',
-                'remote_ip' => $clientIp !== '' ?$clientIp : '-',
-                'bgp_prefix' => $clientIp !== '' ? preg_replace('/\.\d+$/', '.0/24',$clientIp) : '-',
-                'ip_count' => 1,
-                'download_kbps' => $dlKbps,
-                'upload_kbps' => $ulKbps,
+        return DB::table('mikrotik_servers')
+            ->where('is_active', 1)
+            ->orderBy('id')
+            ->first();
+    }
+
+    private function buildAsConnections(array $conns, float $dlKbps, float $ulKbps): array
+    {
+        $grouped = [];
+        foreach (array_slice($conns, 0, 60) as $c) {
+            $dst = explode(':', (string) ($c['dst-address'] ?? ''))[0];
+            if (
+                $dst === '' ||
+                str_starts_with($dst, '10.') ||
+                str_starts_with($dst, '192.168.') ||
+                preg_match('/^172\.(1[6-9]|2\d|3[01])\./', $dst)
+            ) {
+                continue;
+            }
+
+            $prefix = preg_replace('/\.\d+$/', '.0/24', $dst);
+            [$asn, $org, $region] = $this->lookupAsnInfo($dst, $prefix);
+
+            $origBytes = (float) ($c['orig-bytes'] ?? 0);
+            $replBytes = (float) ($c['repl-bytes'] ?? 0);
+
+            if (! isset($grouped[$asn])) {
+                $grouped[$asn] = [
+                    'as_number' => $asn,
+                    'network' => $org,
+                    'region' => $region,
+                    'remote_ip' => $dst,
+                    'bgp_prefix' => $prefix,
+                    'ips' => [$dst],
+                    'weight_dl' => max($replBytes, 1.0),
+                    'weight_ul' => max($origBytes, 1.0),
+                ];
+            } else {
+                if (! in_array($dst, $grouped[$asn]['ips'], true)) {
+                    $grouped[$asn]['ips'][] = $dst;
+                }
+                $grouped[$asn]['weight_dl'] += max($replBytes, 1.0);
+                $grouped[$asn]['weight_ul'] += max($origBytes, 1.0);
+            }
+        }
+
+        if (empty($grouped)) {
+            return [];
+        }
+
+        $totalWeightDl = max(array_sum(array_column($grouped, 'weight_dl')), 1.0);
+        $totalWeightUl = max(array_sum(array_column($grouped, 'weight_ul')), 1.0);
+
+        $out = [];
+        foreach ($grouped as $g) {
+            $out[] = [
+                'as_number' => $g['as_number'],
+                'network' => $g['network'],
+                'region' => $g['region'],
+                'remote_ip' => $g['remote_ip'],
+                'bgp_prefix' => $g['bgp_prefix'],
+                'ip_count' => count($g['ips']),
+                'ips' => $g['ips'],
+                'download_kbps' => round(($g['weight_dl'] / $totalWeightDl) * $dlKbps, 2),
+                'upload_kbps' => round(($g['weight_ul'] / $totalWeightUl) * $ulKbps, 2),
             ];
         }
 
-        return $items;
+        usort($out, fn ($a, $b) => ($b['download_kbps'] + $b['upload_kbps']) <=> ($a['download_kbps'] + $a['upload_kbps']));
+        return array_slice($out, 0, 10);
+    }
+
+    private function lookupAsnInfo(string $ip, string $prefix): array
+    {
+        return Cache::remember('asn_meta_' . $prefix, now()->addHours(12), function () use ($ip, $prefix) {
+            $ctx = stream_context_create(['http' => ['timeout' => 1.5]]);
+            $raw = @file_get_contents('http://ip-api.com/json/' . urlencode($ip) . '?fields=status,as,org,countryCode', false, $ctx);
+            if ($raw) {
+                $j = json_decode($raw, true);
+                if (($j['status'] ?? '') === 'success' && ! empty($j['as'])) {
+                    if (preg_match('/^(AS\d+)\s*(.*)$/', (string) $j['as'], $m)) {
+                        return [
+                            $m[1],
+                            trim($m[2]) !== '' ? trim($m[2]) : ($j['org'] ?? $m[1]),
+                            $j['countryCode'] ?? 'NET',
+                        ];
+                    }
+                }
+            }
+            $fallbackAsn = 'AS' . substr(sprintf('%u', crc32($prefix)), 0, 5);
+            return [$fallbackAsn, 'External Network (' . $prefix . ')', 'NET'];
+        });
     }
 }

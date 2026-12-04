@@ -10,15 +10,24 @@ use Illuminate\Support\Facades\DB;
 
 class OnlineController extends Controller
 {
-    public function index()
+public function index()
     {
-        $sessions = Usage::openSessions()
-            ->from('radacct as a')
+        $cutoff = now()->subMinutes(15)->toDateTimeString();
+
+        $sessions = DB::table('radacct as a')
             ->leftJoin('customers as c', 'c.pppoe_username', '=', 'a.username')
             ->whereNull('a.acctstoptime')
-            ->whereRaw('COALESCE(a.acctupdatetime, a.acctstarttime) >= NOW() - INTERVAL 15 MINUTE')
-            ->select('a.username', 'a.nasipaddress', 'a.framedipaddress', 'a.acctinputoctets', 'a.acctoutputoctets', 'c.name', 'c.id as customer_id')
-            ->selectRaw('TIMESTAMPDIFF(SECOND, a.acctstarttime, NOW()) as up_sec')
+            ->whereRaw('COALESCE(a.acctupdatetime, a.acctstarttime) >= ?', [$cutoff])
+            ->select(
+                'a.username',
+                'a.nasipaddress',
+                'a.framedipaddress',
+                'a.acctinputoctets',
+                'a.acctoutputoctets',
+                'c.name',
+                'c.id as customer_id'
+            )
+            ->selectRaw('COALESCE(TIMESTAMPDIFF(SECOND, a.acctstarttime, NOW()), 0) as up_sec')
             ->orderByDesc('a.acctstarttime')
             ->paginate(30);
 
@@ -26,7 +35,6 @@ class OnlineController extends Controller
 
         return view('online.index', compact('sessions', 'online'));
     }
-
     public function disconnect(Request $request)
     {
         $data = $request->validate(['username' => ['required', 'regex:/^[A-Za-z0-9._@-]{1,64}$/']]);

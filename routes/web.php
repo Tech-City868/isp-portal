@@ -33,6 +33,9 @@ Route::middleware(['auth', \App\Http\Middleware\CheckPermission::class])->prefix
     Route::get('sms', [SmsLogController::class, 'index'])->name('sms.index');
     Route::get('online', [\App\Http\Controllers\OnlineController::class, 'index'])->name('online.index');
     Route::post('online/disconnect', [\App\Http\Controllers\OnlineController::class, 'disconnect'])->name('online.disconnect');
+    Route::post('online/recheck', [\App\Http\Controllers\OnlineController::class, 'recheck'])->name('online.recheck');
+    Route::post('online/ping', [\App\Http\Controllers\OnlineController::class, 'ping'])->name('online.ping');
+    Route::get('online/traffic', [\App\Http\Controllers\OnlineController::class, 'traffic'])->name('online.traffic');
     Route::get('usage', [\App\Http\Controllers\OnlineController::class, 'usage'])->name('usage.index');
 
     Route::resource('resellers', \App\Http\Controllers\ResellerController::class)->except(['destroy']);

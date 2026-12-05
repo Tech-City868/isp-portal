@@ -63,7 +63,9 @@ class NagadController extends Controller
             return redirect()->route('my.login')->withErrors(['login' => 'Payment paoa jayni.']);
         }
 
-        $back = $request->session()->get('customer_id') == $op->customer_id ? redirect()->route('my.invoice', $op->invoice_id) : redirect()->route('my.login');
+        $back = ($op->source ?? 'web') === 'app'
+            ? redirect()->to(\Illuminate\Support\Facades\URL::temporarySignedRoute('app.pay.result', now()->addMinutes(30), ['op' => $op->id]))
+            : ($request->session()->get('customer_id') == $op->customer_id ? redirect()->route('my.invoice', $op->invoice_id) : redirect()->route('my.login'));
         if ($op->status === 'completed') {
             return $back->with('success', 'Payment age-i receive hoyeche.');
         }

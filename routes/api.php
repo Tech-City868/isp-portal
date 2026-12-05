@@ -2,7 +2,11 @@
 
 use App\Http\Controllers\Api\V1\AppConfigController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BillingController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\PayController;
+use App\Http\Controllers\Api\V1\TicketController;
+use App\Http\Controllers\Api\V1\UsageController;
 use App\Http\Middleware\CustomerOnly;
 use App\Http\Middleware\ForceJson;
 use App\Http\Middleware\PasswordChanged;
@@ -22,7 +26,21 @@ Route::prefix('v1')->middleware([ForceJson::class, 'throttle:90,1'])->group(func
         Route::put('device/fcm', [AuthController::class, 'fcm']);
 
         Route::middleware([PasswordChanged::class])->group(function () {
-            // Step 2: bills, payments, usage, tickets ekhane boshbe
+            Route::get('invoices', [BillingController::class, 'index']);
+            Route::get('invoices/{id}', [BillingController::class, 'show'])->whereNumber('id');
+            Route::get('payments', [BillingController::class, 'payments']);
+
+            Route::get('payments/methods', [PayController::class, 'methods']);
+            Route::post('invoices/{id}/pay', [PayController::class, 'pay'])->whereNumber('id')->middleware('throttle:10,1');
+            Route::get('payments/online/{id}', [PayController::class, 'status'])->whereNumber('id');
+
+            Route::get('usage', [UsageController::class, 'show']);
+
+            Route::get('ticket-categories', [TicketController::class, 'categories']);
+            Route::get('tickets', [TicketController::class, 'index']);
+            Route::post('tickets', [TicketController::class, 'store'])->middleware('throttle:10,1');
+            Route::get('tickets/{id}', [TicketController::class, 'show'])->whereNumber('id');
+            Route::post('tickets/{id}/replies', [TicketController::class, 'reply'])->whereNumber('id')->middleware('throttle:20,1');
         });
     });
 });

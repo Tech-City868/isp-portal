@@ -344,3 +344,5 @@ Route::post('reseller/leave-impersonate', function (\Illuminate\Http\Request $re
     $request->session()->forget(['reseller_id', 'impersonating_reseller']);
     return redirect()->route('resellers.index')->with('success', 'Admin session e fire asha hoyeche.');
 })->middleware('auth')->name('reseller.leave-impersonate');
+
+Route::get('app/pay/result/{op}', [\App\Http\Controllers\AppPayResultController::class, 'show'])->whereNumber('op')->middleware('signed')->name('app.pay.result');

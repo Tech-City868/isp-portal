@@ -493,24 +493,87 @@
   </div>
 </div>
 
-{{-- MikroTik Ping Diagnostic Modal --}}
+{{-- Ping Result Modal --}}
 <div class="modal fade" id="pingModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg">
-    <div class="modal-content">
-      <div class="modal-header">
-        <div>
-          <h5 class="modal-title mb-0" id="pmTitle">MikroTik Ping Diagnostics</h5>
-          <small class="text-muted" id="pmSubtitle">-</small>
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content border-0 shadow-sm rounded-4">
+      <div class="modal-header border-bottom-0 pb-2 px-4 pt-4">
+        <div class="d-flex align-items-center gap-3">
+          <div class="d-flex align-items-center justify-content-center rounded-3 bg-primary-lt text-primary" style="width:44px;height:44px;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="8.5" y="14" width="7" height="7" rx="1"></rect><path d="M6.5 10v2a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"></path><path d="M12 12v2"></path></svg>
+          </div>
+          <div>
+            <h4 class="modal-title fw-bold mb-0" id="pmTitle">Ping result</h4>
+            <div class="text-secondary small" id="pmSubtitle">Last 20 pings from the MikroTik router</div>
+          </div>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <div class="modal-body">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-          <div id="pmStats" class="small text-muted">Ready to ping...</div>
-          <button type="button" class="btn btn-sm btn-primary" id="pmRunAgainBtn">Run Again</button>
+      <div class="modal-body px-4 pt-2 pb-3">
+        <div id="pmHealthBanner" class="rounded-3 px-3 py-2 mb-3 bg-success-lt text-success border border-success-subtle">
+          <div class="d-flex align-items-center gap-2 fw-semibold" id="pmHealthTitle">Healthy connection</div>
+          <div class="small" id="pmHealthSub">Sending 20 ICMP probes via MikroTik API...</div>
         </div>
-        <div class="ping-bars mb-2" id="pmBars"></div>
-        <div class="small text-muted font-monospace" id="pmSamples">-</div>
+
+        <div class="row g-3 mb-3 pb-3 border-bottom">
+          <div class="col-4">
+            <div class="text-uppercase text-secondary fw-semibold" style="font-size:11px;letter-spacing:.04em;">CLIENT</div>
+            <div class="fw-bold fs-4 mt-1 text-dark" id="pmClient">-</div>
+          </div>
+          <div class="col-4">
+            <div class="text-uppercase text-secondary fw-semibold" style="font-size:11px;letter-spacing:.04em;">HOST</div>
+            <div class="fw-bold fs-4 mt-1 text-dark font-monospace" id="pmHost">-</div>
+          </div>
+          <div class="col-4">
+            <div class="text-uppercase text-secondary fw-semibold" style="font-size:11px;letter-spacing:.04em;">SERVER</div>
+            <div class="fw-bold fs-4 mt-1 text-dark" id="pmServer">-</div>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-6 col-md-3">
+            <div class="border rounded-3 p-3 h-100 bg-light-subtle">
+              <div class="text-uppercase text-secondary fw-semibold" style="font-size:11px;letter-spacing:.04em;">PACKET LOSS</div>
+              <div class="fw-bold fs-3 mt-1" id="pmLoss">-</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="border rounded-3 p-3 h-100 bg-light-subtle">
+              <div class="text-uppercase text-secondary fw-semibold" style="font-size:11px;letter-spacing:.04em;">RECEIVED</div>
+              <div class="fw-bold fs-3 mt-1 text-dark" id="pmReceived">-</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="border rounded-3 p-3 h-100 bg-light-subtle">
+              <div class="text-uppercase text-secondary fw-semibold" style="font-size:11px;letter-spacing:.04em;">AVG RTT</div>
+              <div class="fw-bold fs-3 mt-1 text-dark" id="pmAvg">-</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="border rounded-3 p-3 h-100 bg-light-subtle">
+              <div class="text-uppercase text-secondary fw-semibold" style="font-size:11px;letter-spacing:.04em;">MIN / MAX</div>
+              <div class="fw-semibold fs-5 mt-2 text-secondary" id="pmMinMax">-</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+          <div class="fw-semibold text-secondary small">Each ping</div>
+          <div class="d-flex align-items-center gap-3 small text-secondary">
+            <span><span class="d-inline-block rounded-circle bg-success me-1" style="width:8px;height:8px;"></span>&lt; 100 ms</span>
+            <span><span class="d-inline-block rounded-circle bg-warning me-1" style="width:8px;height:8px;"></span>slower</span>
+            <span><span class="d-inline-block rounded-circle bg-danger me-1" style="width:8px;height:8px;"></span>lost</span>
+          </div>
+        </div>
+
+        <div class="border rounded-3 p-3 bg-light-subtle mb-2">
+          <div class="ping-bars d-flex align-items-end gap-1" style="height:64px;" id="pmBars"></div>
+        </div>
+        <div class="text-secondary small" id="pmFooterNote">20 pings sent 1 s apart by the MikroTik router.</div>
+      </div>
+      <div class="modal-footer border-0 pt-0 px-4 pb-4 justify-content-between">
+        <button type="button" class="btn btn-sm btn-outline-primary" id="pmRunAgainBtn">Run Again</button>
+        <button type="button" class="btn btn-light border px-4" data-bs-dismiss="modal">Close</button>
       </div>
     </div>
   </div>
@@ -901,11 +964,27 @@
 
   async function runPing(payload) {
     lastPingPayload = payload;
-    document.getElementById("pmTitle").textContent = `MikroTik Ping — ${payload.client} (${payload.host})`;
-    document.getElementById("pmSubtitle").textContent = `Router: ${payload.server || "Auto"} · Pinging...`;
-    document.getElementById("pmStats").textContent = "Sending 20 ICMP probes via MikroTik API...";
+    const clientName = payload.client || "-";
+    const hostIp = payload.host || "-";
+    const routerName = payload.server || "Auto";
+
+    document.getElementById("pmTitle").textContent = "Ping result";
+    document.getElementById("pmSubtitle").textContent = "Last 20 pings from the MikroTik router";
+    document.getElementById("pmClient").textContent = clientName;
+    document.getElementById("pmHost").textContent = hostIp;
+    document.getElementById("pmServer").textContent = routerName;
+    document.getElementById("pmLoss").textContent = "-";
+    document.getElementById("pmLoss").className = "fw-bold fs-3 mt-1 text-dark";
+    document.getElementById("pmReceived").textContent = "- / 20";
+    document.getElementById("pmAvg").textContent = "-";
+    document.getElementById("pmMinMax").textContent = "- / -";
     document.getElementById("pmBars").innerHTML = "";
-    document.getElementById("pmSamples").textContent = "-";
+
+    const banner = document.getElementById("pmHealthBanner");
+    banner.className = "rounded-3 px-3 py-2 mb-3 bg-light border text-secondary";
+    document.getElementById("pmHealthTitle").textContent = "Running ping test...";
+    document.getElementById("pmHealthSub").textContent = `Sending 20 ICMP probes to ${hostIp} via ${routerName}...`;
+    document.getElementById("pmFooterNote").textContent = `20 pings sent 1 s apart by the MikroTik router ${routerName}.`;
 
     openModalById("pingModal");
 
@@ -922,23 +1001,53 @@
       const json = await res.json();
       const d = json.data || {};
       const samples = Array.isArray(d.samples) ? d.samples : [];
-      const maxVal = Math.max(10, ...samples.filter(x => x !== null && x !== undefined));
+      const sent = Number(d.sent ?? 20);
+      const received = Number(d.received ?? 0);
+      const lossPct = Number(d.packet_loss_pct ?? (sent > 0 ? Math.round(((sent - received) / sent) * 100) : 100));
+      const avgRtt = (d.avg_rtt_ms !== null && d.avg_rtt_ms !== undefined && d.avg_rtt_ms !== "-") ? `${d.avg_rtt_ms} ms` : "-";
+      const minRtt = (d.min_rtt_ms !== null && d.min_rtt_ms !== undefined && d.min_rtt_ms !== "-") ? `${d.min_rtt_ms} ms` : "-";
+      const maxRtt = (d.max_rtt_ms !== null && d.max_rtt_ms !== undefined && d.max_rtt_ms !== "-") ? `${d.max_rtt_ms} ms` : "-";
+      const resolvedServer = d.server || routerName;
 
-      document.getElementById("pmSubtitle").textContent = `Router: ${d.server || payload.server || "-"} · Source: ${d.source || "mikrotik"}`;
-      document.getElementById("pmStats").innerHTML =
-        `Sent: <strong>${d.sent ?? 0}</strong> · Received: <strong>${d.received ?? 0}</strong> · Loss: <strong>${d.packet_loss_pct ?? 100}%</strong> · Avg RTT: <strong>${d.avg_rtt_ms ?? "-"} ms</strong> (Min ${d.min_rtt_ms ?? "-"} / Max ${d.max_rtt_ms ?? "-"})`;
+      document.getElementById("pmServer").textContent = resolvedServer;
+      document.getElementById("pmLoss").textContent = `${lossPct}%`;
+      document.getElementById("pmLoss").className = `fw-bold fs-3 mt-1 ${lossPct === 0 ? "text-success" : (lossPct < 50 ? "text-warning" : "text-danger")}`;
+      document.getElementById("pmReceived").textContent = `${received} / ${sent}`;
+      document.getElementById("pmAvg").textContent = avgRtt;
+      document.getElementById("pmMinMax").textContent = `${minRtt} / ${maxRtt}`;
+      document.getElementById("pmFooterNote").textContent = `${sent} pings sent 1 s apart by the MikroTik router ${resolvedServer}.`;
 
-      document.getElementById("pmBars").innerHTML = samples.map(v => {
-        if (v === null || v === undefined) {
-          return `<div class="ping-bar loss" title="Timeout"></div>`;
+      if (lossPct === 0) {
+        banner.className = "rounded-3 px-3 py-2 mb-3 bg-success-lt text-success border border-success-subtle";
+        document.getElementById("pmHealthTitle").textContent = "Healthy connection";
+        document.getElementById("pmHealthSub").textContent = `No packet loss, average ${avgRtt}`;
+      } else if (lossPct < 100) {
+        banner.className = "rounded-3 px-3 py-2 mb-3 bg-warning-lt text-warning border border-warning-subtle";
+        document.getElementById("pmHealthTitle").textContent = "Degraded connection";
+        document.getElementById("pmHealthSub").textContent = `${lossPct}% packet loss, average ${avgRtt}`;
+      } else {
+        banner.className = "rounded-3 px-3 py-2 mb-3 bg-danger-lt text-danger border border-danger-subtle";
+        document.getElementById("pmHealthTitle").textContent = "Connection unreachable";
+        document.getElementById("pmHealthSub").textContent = `100% packet loss (${received}/${sent} received)`;
+      }
+
+      const validVals = samples.filter(v => v !== null && v !== undefined && !Number.isNaN(Number(v))).map(Number);
+      const maxVal = Math.max(10, ...validVals);
+
+      document.getElementById("pmBars").innerHTML = samples.map((v, idx) => {
+        if (v === null || v === undefined || Number.isNaN(Number(v))) {
+          return `<div class="flex-fill rounded-top bg-danger" style="height:24%;min-width:6px;" title="#${idx + 1}: Timeout"></div>`;
         }
-        const pct = Math.max(12, Math.min(100, Math.round((Number(v) / maxVal) * 100)));
-        return `<div class="ping-bar" style="height:${pct}%;" title="${v} ms"></div>`;
+        const num = Number(v);
+        const pct = Math.max(14, Math.min(100, Math.round((num / maxVal) * 100)));
+        const colorClass = num >= 100 ? "bg-danger" : (num >= 30 ? "bg-warning" : "bg-success");
+        return `<div class="flex-fill rounded-top ${colorClass}" style="height:${pct}%;min-width:6px;" title="#${idx + 1}: ${num} ms"></div>`;
       }).join("");
-
-      document.getElementById("pmSamples").textContent = samples.map((v, i) => `#${i + 1}: ${v === null || v === undefined ? "timeout" : v + "ms"}`).join(" | ");
     } catch (e) {
-      document.getElementById("pmStats").textContent = "Ping failed: " + e.message;
+      const banner = document.getElementById("pmHealthBanner");
+      banner.className = "rounded-3 px-3 py-2 mb-3 bg-danger-lt text-danger border border-danger-subtle";
+      document.getElementById("pmHealthTitle").textContent = "Ping failed";
+      document.getElementById("pmHealthSub").textContent = e.message;
     }
   }
 

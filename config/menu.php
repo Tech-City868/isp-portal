@@ -144,5 +144,5 @@ return [
     ['label' => 'Messaging', 'icon' => 'message', 'items' => [
         ['label' => 'SMS log', 'route' => 'sms.index', 'match' => 'sms.*'],
     ]],
-    ['label' => 'Staff & permissions', 'icon' => 'shield', 'route' => 'staff.index', 'match' => 'staff.*'],
+    ['label' => 'Staff & permissions', 'icon' => 'users', 'route' => 'staff.index', 'match' => 'staff.*'],
 ];

@@ -71,6 +71,13 @@
                             </li>
                         @endif
                     @endforeach
+                                    @php $refActive = request()->routeIs('referrals.*'); @endphp
+                    <li class="nav-item {{ $refActive ? 'active' : '' }}">
+                        <a class="nav-link" href="{{ route('referrals.index') }}" @if($refActive) aria-current="page" @endif>
+                            <span class="nav-link-icon d-md-none d-lg-inline-block"><x-icon name="star" /></span>
+                            <span class="nav-link-title">Referrals</span>
+                        </a>
+                    </li>
                 </ul>
             </nav>
         </div>

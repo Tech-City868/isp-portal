@@ -882,16 +882,28 @@
       document.getElementById("tmCurUl").textContent = fmtRate(d.sample?.upload_kbps ?? d.peak_upload_kbps);
       document.getElementById("tmTotDl").textContent = fmtBytes(d.download_bytes);
       document.getElementById("tmTotUl").textContent = fmtBytes(d.upload_bytes);
-      document.getElementById("tmUpdatedAt").textContent = `● Updated ${d.sample?.time || new Date().toLocaleTimeString()}`;
+      const nowLabel = new Date().toLocaleTimeString();
+      const sampleTime = d.sample?.time ? String(d.sample.time) : "";
+      document.getElementById("tmUpdatedAt").textContent = sampleTime
+        ? `● Updated ${nowLabel} (sample: ${sampleTime})`
+        : `● Updated ${nowLabel}`;
 
-      const tLabel = d.sample?.time || new Date().toLocaleTimeString();
-      chartLabels.push(tLabel);
-      chartDl.push(Number(d.sample?.download_kbps ?? 0));
-      chartUl.push(Number(d.sample?.upload_kbps ?? 0));
-      if (chartLabels.length > 25) {
-        chartLabels.shift();
-        chartDl.shift();
-        chartUl.shift();
+      const tLabel = nowLabel;
+      const dlVal = Number(d.sample?.download_kbps ?? 0);
+      const ulVal = Number(d.sample?.upload_kbps ?? 0);
+
+      if (chartLabels.length > 0 && chartLabels[chartLabels.length - 1] === tLabel) {
+        chartDl[chartDl.length - 1] = dlVal;
+        chartUl[chartUl.length - 1] = ulVal;
+      } else {
+        chartLabels.push(tLabel);
+        chartDl.push(dlVal);
+        chartUl.push(ulVal);
+        if (chartLabels.length > 25) {
+          chartLabels.shift();
+          chartDl.shift();
+          chartUl.shift();
+        }
       }
       ensureChart();
       if (tmChart) tmChart.update();

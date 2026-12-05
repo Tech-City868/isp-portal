@@ -36,14 +36,7 @@
             </h1>
             <nav class="collapse navbar-collapse" id="sidebar-menu" aria-label="Primary">
                 <ul class="navbar-nav pt-lg-3">
-                    @php $refActive = request()->routeIs('referrals.*'); @endphp
-                    <li class="nav-item {{ $refActive ? 'active' : '' }}">
-                        <a class="nav-link" href="{{ route('referrals.index') }}" @if($refActive) aria-current="page" @endif>
-                            <span class="nav-link-icon d-md-none d-lg-inline-block"><x-icon name="gift" /></span>
-                            <span class="nav-link-title">Referrals</span>
-                        </a>
-                    </li>
-                    @foreach ($menu as $g)
+@foreach ($menu as $g)
                         @if (isset($g['route']))
                             @php $active = request()->routeIs(...(array) $g['match']); @endphp
                             <li class="nav-item {{ $active ? 'active' : '' }}">

@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BillingController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\PayController;
+use App\Http\Controllers\Api\V1\ReferralController;
 use App\Http\Controllers\Api\V1\TicketController;
 use App\Http\Controllers\Api\V1\UsageController;
 use App\Http\Middleware\CustomerOnly;
@@ -35,6 +36,11 @@ Route::prefix('v1')->middleware([ForceJson::class, 'throttle:90,1'])->group(func
             Route::get('payments/online/{id}', [PayController::class, 'status'])->whereNumber('id');
 
             Route::get('usage', [UsageController::class, 'show']);
+
+            Route::get('referrals', [ReferralController::class, 'summary']);
+            Route::post('referrals/apply', [ReferralController::class, 'apply'])->middleware('throttle:20,1');
+            Route::post('referrals/redeem-bill', [ReferralController::class, 'redeemBill'])->middleware('throttle:15,1');
+            Route::get('referrals/leaderboard', [ReferralController::class, 'leaderboard']);
 
             Route::get('ticket-categories', [TicketController::class, 'categories']);
             Route::get('tickets', [TicketController::class, 'index']);

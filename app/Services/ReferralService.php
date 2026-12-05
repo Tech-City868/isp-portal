@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\InvoiceDiscount;
 use App\Models\Referral;
 use App\Models\ReferralCode;
 use App\Models\ReferralRedemption;
@@ -137,18 +138,64 @@ class ReferralService
             throw new InvalidArgumentException('Points to redeem must be greater than zero.');
         }
 
-        $discountAmount = round($points * self::POINTS_TO_TAKA_RATE, 2);
+        $requestedDiscount = round($points * self::POINTS_TO_TAKA_RATE, 2);
 
-        return DB::transaction(function () use ($customerId, $points, $discountAmount, $invoiceId, $notes) {
+        return DB::transaction(function () use ($customerId, $points, $requestedDiscount, $invoiceId, $notes) {
             $refCode = ReferralCode::where('customer_id', $customerId)->lockForUpdate()->first();
             if (! $refCode || (float) $refCode->available_points < $points) {
                 throw new RuntimeException('Insufficient referral points for bill discount.');
             }
 
-            $referenceCode = null;
+            $invoice = null;
             if ($invoiceId) {
-                $invoice = Invoice::findOrFail($invoiceId);
+                $invoice = Invoice::where('id', $invoiceId)
+                    ->where('customer_id', $customerId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+            } else {
+                $invoice = Invoice::where('customer_id', $customerId)
+                    ->whereIn('status', ['unpaid', 'partial'])
+                    ->orderBy('billing_month')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->first();
+            }
+
+            $appliedDiscount = $requestedDiscount;
+            $referenceCode = null;
+            $reasonText = $notes ?: 'Referral points bill discount';
+
+            if ($invoice) {
+                $due = max(0.0, round((float) $invoice->amount - (float) $invoice->paid_amount, 2));
+                if ($due <= 0) {
+                    throw new RuntimeException('Selected invoice has no due balance.');
+                }
+
+                $appliedDiscount = min($requestedDiscount, $due);
+                $actualPointsUsed = round($appliedDiscount / self::POINTS_TO_TAKA_RATE, 2);
+                if ($actualPointsUsed <= 0) {
+                    throw new RuntimeException('Discount amount is too small to apply.');
+                }
+
+                $invoice->discount = round((float) ($invoice->discount ?? 0) + $appliedDiscount, 2);
+                $invoice->amount = max(0.0, round((float) $invoice->amount - $appliedDiscount, 2));
+                if ((float) $invoice->paid_amount >= (float) $invoice->amount) {
+                    $invoice->status = 'paid';
+                } elseif ((float) $invoice->paid_amount > 0) {
+                    $invoice->status = 'partial';
+                }
+                $invoice->save();
+
+                InvoiceDiscount::create([
+                    'invoice_id' => $invoice->id,
+                    'customer_id' => $customerId,
+                    'amount' => $appliedDiscount,
+                    'reason' => $reasonText,
+                    'given_by' => 'referral_points',
+                ]);
+
                 $referenceCode = (string) ($invoice->invoice_no ?? $invoice->id);
+                $points = $actualPointsUsed;
             }
 
             $refCode->available_points = round((float) $refCode->available_points - $points, 2);
@@ -159,10 +206,10 @@ class ReferralService
                 'customer_id' => $customerId,
                 'type' => 'bill_discount',
                 'points_used' => $points,
-                'discount_amount' => $discountAmount,
+                'discount_amount' => $appliedDiscount,
                 'reference_code' => $referenceCode,
                 'status' => 'applied',
-                'notes' => $notes ?: 'Redeemed referral points for monthly bill discount',
+                'notes' => $reasonText,
             ]);
         });
     }

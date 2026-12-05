@@ -38,6 +38,10 @@ Route::middleware(['auth', \App\Http\Middleware\CheckPermission::class])->prefix
     Route::get('online/traffic', [\App\Http\Controllers\OnlineController::class, 'traffic'])->name('online.traffic');
     Route::get('usage', [\App\Http\Controllers\OnlineController::class, 'usage'])->name('usage.index');
 
+    Route::get('referrals', [\App\Http\Controllers\ReferralAdminController::class, 'index'])->name('referrals.index');
+    Route::post('referrals/{referral}/qualify', [\App\Http\Controllers\ReferralAdminController::class, 'qualify'])->name('referrals.qualify');
+    Route::post('referrals/award-prize', [\App\Http\Controllers\ReferralAdminController::class, 'awardMonthlyPrize'])->name('referrals.award-prize');
+
     Route::resource('resellers', \App\Http\Controllers\ResellerController::class)->except(['destroy']);
     Route::post('resellers/{reseller}/fund', [\App\Http\Controllers\ResellerController::class, 'fund'])->name('resellers.fund');
     Route::post('resellers/{reseller}/portal-password', [\App\Http\Controllers\ResellerController::class, 'portalPassword'])->name('resellers.portal-password');
